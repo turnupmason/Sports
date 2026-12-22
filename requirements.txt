@@ -1,4 +1,6 @@
+jax
 numba
 numpy
+optax
 pandas
 scikit-learn
