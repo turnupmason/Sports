@@ -1,6 +1,6 @@
 // 规则和 ea.py、fast.py 一致，净仓位合并下单：
 // HoldOnly=true   只做多股指和黄金，按波动控制仓位（默认）
-// HoldOnly=false  三合一：外汇快线（5 分钟线机器学习）、外汇利差、做多股指和黄金，各占三分之一风险
+// HoldOnly=false  三合一：外汇快线（5 分钟线，树模型和深度学习平均）、外汇利差、做多股指和黄金，各占三分之一风险
 // 没有马丁、网格和亏损加仓。默认只在模拟账户运行。
 #include <Trade/Trade.mqh>
 #include "Model.mqh"
@@ -320,7 +320,34 @@ bool Features(int j, long utc) // 顺序和 fast.py 的 features 一致
    return true;
 }
 
-double Predict() // 四个模型平均，单位是对应时长的波动
+double Net() // 表格网络：49 个输入，128、64 两层，4 个输出取平均
+{
+   const int size[4] = {49, 128, 64, 4};
+   double in[128], out[128], total = 0;
+   int at = 0;
+   for(int n = 0; n < NETS; n++)
+   {
+      double turn = 2 * M_PI * x_[25] / 1440;
+      for(int i = 0; i < INPUTS; i++) in[i] = MathMax(-5.0, MathMin(5.0, (x_[i] - MEAN[i]) / STD[i]));
+      in[35] = MathSin(turn); in[36] = MathCos(turn); in[37] = MathSin(2 * turn); in[38] = MathCos(2 * turn);
+      for(int i = 0; i < FAST; i++) in[39 + i] = i == (int)x_[34] ? 1 : 0;
+      for(int layer = 0; layer < 3; layer++)
+      {
+         int from = size[layer], to = size[layer + 1];
+         for(int o = 0; o < to; o++)
+         {
+            out[o] = WEIGHT[at + from * to + o];
+            for(int i = 0; i < from; i++) out[o] += in[i] * WEIGHT[at + i * to + o];
+         }
+         at += (from + 1) * to;
+         for(int o = 0; o < to; o++) in[o] = layer < 2 ? MathMax(0.0, out[o]) : out[o];
+      }
+      for(int o = 0; o < 4; o++) total += in[o] / 4 / NETS;
+   }
+   return total;
+}
+
+double Predict() // 树模型和网络平均，再对四个时长平均，单位是对应时长的波动
 {
    double sum = 0;
    for(int m = 0; m < MODELS; m++)
@@ -333,7 +360,7 @@ double Predict() // 四个模型平均，单位是对应时长的波动
          sum += VALUE[k];
       }
    }
-   return sum / MODELS;
+   return (sum / MODELS + Net()) / 2;
 }
 
 void Quick()

@@ -3,6 +3,7 @@
 import numpy as np
 import pandas as pd
 
+import deep
 import fast
 import fx
 import hourly
@@ -76,8 +77,10 @@ def backtest(swap_markup, index_markup, hold_only=False, gold=None):
 
 
 def quick(**kw):
-    """快线按 EA 的固定仓位算的每日净收益，占本金。"""
+    """快线（树和表格网络平均）按 EA 的固定仓位算的每日净收益，占本金。"""
     info, p = fast.predictions(2015, 2026)
+    net = deep.predictions("表格", 2015, 2026)[1]
+    p = {h: (p[h] + net[h]) / 2 for h in p}
     x = fast.book(info, p, scale=FAST_DAY, cap=FAST_CAP, **kw)[0].sum(axis=1)
     return x.groupby(x.index + pd.offsets.BusinessDay(0)).sum()
 

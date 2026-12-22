@@ -44,7 +44,7 @@ def conv(params, x, clock, key):
 
 
 def train(net, sizes, kind, rows, take):
-    """每个种子各训 4 轮。take(行号) 给出 (x, clock, y)，目标缺失的不计误差。返回各种子平均的预测函数。"""
+    """每个种子各训 4 轮。take(行号) 给出 (x, clock, y)，目标缺失的不计误差。返回各种子的参数。"""
     batch, seeds = KINDS[kind]
     found = []
     for seed in range(seeds):
@@ -52,7 +52,7 @@ def train(net, sizes, kind, rows, take):
         order = np.concatenate([rng.permutation(rows) for _ in range(4)])
         steps = len(order) // batch
         found.append(descend(net, init(jax.random.PRNGKey(seed), sizes), (take(k) for k in order[:steps * batch].reshape(steps, batch)), steps))
-    return jax.jit(lambda x, clock: sum(net(p, x, clock, None) for p in found) / seeds)
+    return [[(np.asarray(w), np.asarray(b)) for w, b in p] for p in found]
 
 
 def descend(net, params, batches, steps):
@@ -77,23 +77,33 @@ def clocks(info):
     return np.stack([np.sin(a), np.cos(a), np.sin(2 * a), np.cos(2 * a)], 1).astype("float32")
 
 
-def fit_table(year):
+def ready(x, clock, mean, std):
+    """35 个特征标准化，加时间和品种，共 49 个输入。"""
+    v = np.nan_to_num(np.clip((x - mean) / std, -5, 5)).astype("float32")
+    return np.concatenate([v, clock, np.eye(10, dtype="float32")[x[:, 34].astype(int)]], 1)
+
+
+def table_model(year):
+    """只用 year 前一年年底以前的数据。返回 (各种子的参数, 均值, 标准差)。"""
     info = pd.read_pickle(fast.DIR / "info.pkl")
     x, y = np.load(fast.DIR / "x.npy", mmap_mode="r"), info[[f"y{h}" for h in fast.AHEAD]].to_numpy("float32")
     old = np.flatnonzero(info.index < pd.Timestamp(f"{year - 1}-12-28", tz="UTC"))
-    now = np.flatnonzero(info.year.to_numpy() == year)
-    rng = np.random.default_rng(0)
-    old = np.sort(old[rng.random(len(old)) < 0.6])
-    a, t = np.asarray(x[old]), clocks(info)
+    old = np.sort(old[np.random.default_rng(0).random(len(old)) < 0.6])
+    a = np.asarray(x[old])
     mean, std = np.nanmean(a, 0), np.nanstd(a, 0) + 1e-6
-    one_hot = np.eye(10, dtype="float32")
+    a, b = ready(a, clocks(info.iloc[old]), mean, std), y[old]
+    return train(table, [(49, 128), (128, 64), (64, 4)], "表格", np.arange(len(a)), lambda k: (a[k], a[k][:, :0], b[k])), mean, std
 
-    def ready(v, rows):
-        v = np.nan_to_num(np.clip((v - mean) / std, -5, 5)).astype("float32")
-        return np.concatenate([v, t[rows], one_hot[np.asarray(x[rows, 34]).astype(int)]], 1)
-    a, b = ready(a, old), y[old]
-    run = train(table, [(49, 128), (128, 64), (64, 4)], "表格", np.arange(len(a)), lambda k: (a[k], a[k][:, :0], b[k]))
-    return np.concatenate([np.asarray(run(ready(np.asarray(x[k]), k), None)) for k in np.array_split(now, 50)])
+
+def mean_of(net, found):
+    return jax.jit(lambda x, clock: sum(net(p, x, clock, None) for p in found) / len(found))
+
+
+def fit_table(year):
+    found, mean, std = table_model(year)
+    info, x, run = pd.read_pickle(fast.DIR / "info.pkl"), np.load(fast.DIR / "x.npy", mmap_mode="r"), mean_of(table, found)
+    now = np.flatnonzero(info.year.to_numpy() == year)
+    return np.concatenate([np.asarray(run(ready(np.asarray(x[k]), clocks(info.iloc[k]), mean, std), None)) for k in np.array_split(now, 50)])
 
 
 def fit_conv(year):
@@ -114,7 +124,7 @@ def fit_conv(year):
     def take(k):
         return seq[code[k][:, None] - back, pair[k][:, None]]
     sizes = [(6, 4, WIDTH), (4, WIDTH, WIDTH), (4 * WIDTH + 14, 32), (32, 4)]
-    run = train(conv, sizes, "卷积", old, lambda k: (take(k), side[k], y[k]))
+    run = mean_of(conv, train(conv, sizes, "卷积", old, lambda k: (take(k), side[k], y[k])))
     now = np.flatnonzero(info.year.to_numpy() == year)
     return np.concatenate([np.asarray(run(take(k), side[k])) for k in np.array_split(now, 100)])
 

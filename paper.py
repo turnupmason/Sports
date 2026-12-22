@@ -13,6 +13,7 @@ import numpy as np
 import pandas as pd
 from numba import njit
 
+import deep
 import ea
 import fast
 import fx
@@ -77,28 +78,45 @@ def walk(x, base, start, feature, skip, value):
 
 
 def frozen():
-    """EA 用的同一个模型文件。返回四个模型的平均预测函数。"""
+    """EA 用的同一个模型文件。返回 (树, 网络) 两个预测函数，都对四个时长取平均。"""
     text = (Path(__file__).parent / "Model.mqh").read_text()
-    base, start, feature, skip, value = (np.array(re.search(rf"{k}\[\d+\] = {{(.*?)}};", text, re.S)[1].split(","), float) for k in ("BASE", "START", "FEATURE", "SKIP", "VALUE"))
-    return lambda x: walk(np.asarray(x, np.float64), base, start.astype(int), feature.astype(int), skip.astype(int), value)
+    base, start, feature, skip, value, mean, std, weight = (np.array(re.search(rf"{k}\[\d+\] = {{(.*?)}};", text, re.S)[1].split(","), float)
+                                                            for k in ("BASE", "START", "FEATURE", "SKIP", "VALUE", "MEAN", "STD", "WEIGHT"))
+    whole = [v.astype(int) for v in (start, feature, skip)]
+    sizes = [(49, 128), (128, 64), (64, 4)]
+    nets = weight.reshape(-1, sum((i + 1) * o for i, o in sizes))
+
+    def net(x):
+        a = 2 * np.pi * x[:, 25] / 1440
+        first, total = deep.ready(x, np.stack([np.sin(a), np.cos(a), np.sin(2 * a), np.cos(2 * a)], 1), mean, std), 0
+        for w in nets:
+            h, at = first, 0
+            for i, o in sizes:
+                h = h @ w[at:at + i * o].reshape(i, o) + w[at + i * o:at + (i + 1) * o]
+                at += (i + 1) * o
+                h = np.maximum(h, 0) if o > 4 else h
+            total = total + h.mean(1) / len(nets)
+        return total
+    return lambda x: walk(np.asarray(x, np.float64), base, *whole, value), net
 
 
 def account(start):
-    """每日盈亏（占本金）：快线、慢线、合计，以及快线趟数和慢线最新仓位。"""
-    raw, model, info, p = quotes(start), frozen(), [], []
+    """每日盈亏（占本金）：快线、慢线、旧快线、合计，以及快线趟数和慢线最新仓位。"""
+    raw, (tree, net), info, p = quotes(start), frozen(), [], []
     for _, x, i in fast.features(raw):
         ok = x.notna().all(axis=1).to_numpy() & (i.day >= start).to_numpy()
         info.append(i[ok])
-        p.append(model(x.to_numpy()[ok]))
+        x = x.to_numpy()[ok]
+        p.append(np.stack([tree(x), net(x)], 1))
     info, p = pd.concat(info), np.concatenate(p)
     if len(info) == 0:
         sys.exit("新数据还没发布")
-    quick, _, trips = fast.book(info, dict.fromkeys(fast.AHEAD, p), scale=ea.FAST_DAY, cap=ea.FAST_CAP)
-    quick = quick.sum(axis=1)
+    # 旧快线只有树模型，并排记着作对照，不进合计
+    (quick, trips), (plain, _) = ((n.sum(axis=1), t) for n, _, t in (fast.book(info, dict.fromkeys(fast.AHEAD, z), scale=ea.FAST_DAY, cap=ea.FAST_CAP) for z in (p.mean(axis=1), p[:, 0])))
     metal = gold(start)
     fx.CACHE = fx.CACHE / f"fred_{pd.Timestamp.now():%Y%m%d}"  # FRED 每天重新下载
     slow, held = ea.backtest(fx.SWAP_MARKUP, portfolio.INDEX_MARKUP, gold=metal)
-    d = pd.DataFrame({"快线": quick, "慢线": slow.loc[start:]})
+    d = pd.DataFrame({"快线": quick, "慢线": slow.loc[start:], "旧快线": plain})
     # 数据都公布了的日子才记，不然缺的价格会被当成没涨没跌
     known = min(x.index[-1] for x in (quick, held, fx.fred("DEXUSEU").dropna(), fx.fred("NASDAQCOM").dropna()))
     return d.loc[:known].fillna(0).assign(合计=lambda y: y.快线 + y.慢线), trips, held.iloc[-1]
@@ -115,6 +133,6 @@ if __name__ == "__main__":
         sys.exit("新数据还没发布")
     level = (1 + days.合计).cumprod()
     print(f"{days.index[0].date()} 到 {days.index[-1].date()}，{len(days)} 天，快线 {trips:.0f} 趟")
-    print(f"累计 {level.iloc[-1] - 1:+.2%}（快线 {days.快线.sum():+.2%}，慢线 {days.慢线.sum():+.2%}），最大回撤 {(level / level.cummax().clip(lower=1) - 1).min():.2%}，15% 停机 {ea.halts(days.合计)}")
+    print(f"累计 {level.iloc[-1] - 1:+.2%}（快线 {days.快线.sum():+.2%}，慢线 {days.慢线.sum():+.2%}；对照旧快线 {days.旧快线.sum():+.2%}），最大回撤 {(level / level.cummax().clip(lower=1) - 1).min():.2%}，15% 停机 {ea.halts(days.合计)}")
     print("每周 %", (100 * days.合计.resample("W-FRI").sum()).round(2).rename(lambda t: str(t.date())).to_dict())
     print("慢线最新仓位（占本金）", held.round(2).to_dict())

@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+import deep
 import ea
 import export
 import fast
@@ -86,9 +87,16 @@ def mt5_bars(job):
 def quick():
     with ThreadPoolExecutor(4) as pool:
         bars = {n: (b, p) for n, b, p in pool.map(mt5_bars, [(n, range(2024, 2026)) for n in minute.PAIRS])}
-    model = export.live()
+    model, (found, mean, std) = export.live(), export.net()
+    net = deep.mean_of(deep.table, found)
+
+    def predict(x):
+        """原始模型的预测：树和网络平均，四个时长平均。"""
+        a = pd.DataFrame({"ny": x[:, 25]})
+        return (np.mean([m.predict(x) for m in model.values()], axis=0) + np.asarray(net(deep.ready(x, deep.clocks(a), mean, std), None)).mean(1)) / 2
     rows = np.random.default_rng(0).normal(0, 1, (500, 35)).astype("float32")
-    np.testing.assert_allclose(paper.frozen()(rows), np.mean([m.predict(rows) for m in model.values()], axis=0), atol=1e-9)  # 每周记账用的是同一个模型
+    rows[:, 34] = np.arange(500) % 10
+    np.testing.assert_allclose(sum(f(rows) for f in paper.frozen()) / 2, predict(rows), atol=1e-6)  # 每周记账用的是同一个模型
     price, carry = ea.panel()
     is_fx = np.array([c in carry for c in price])
     with tempfile.TemporaryDirectory() as d:
@@ -114,7 +122,7 @@ def quick():
                 assert x.index[-1] == end, (n, x.index[-1])
                 ok, v, p, way, held, *mine = got[n]
                 # 末位误差会让个别值跨过树的分叉点，所以特征和模型分开比：特征比 Python，预测用 EA 的特征算
-                want = np.mean([m.predict(np.float32([mine]))[0] for m in model.values()])
+                want = predict(np.float32([mine]))[0]
                 worst = [max(worst[0], np.abs(np.array(mine) - x.to_numpy()[-1]).max()), max(worst[1], abs(p - want))]
                 assert ok and abs(v / info.v.iloc[-1] - 1) < 1e-6, n
                 b, point = bars[n]

@@ -32,6 +32,8 @@ bool MQLInfoInteger(int) { return false; }
 template <class... A> void Print(A... a) { ((std::cerr << a), ...); std::cerr << "\n"; }
 template <class... A> void Alert(A... a) { Print(a...); }
 #define MathPow pow
+#define MathSin sin
+#define MathCos cos
 #define MathSqrt(x) sqrt((double)(x))
 #define MathLog log
 #define MathAbs(x) fabs((double)(x))
