@@ -1,6 +1,5 @@
 """分钟级检验：剥头皮、新闻冲击、定盘价。数据是 FXCM 1 分钟买卖价，每笔都按真实买价卖价成交，再加佣金滑点。
-python minute.py          2012–2019
-python minute.py --final  只对定稿的规则打开 2020 年以后"""
+python minute.py          2012–2019；没有规则过关，2020 年以后没有打开"""
 import gzip
 import io
 import sys

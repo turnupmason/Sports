@@ -104,8 +104,8 @@ def path(e, cost, open_now):
     return out
 
 
-def book(info, p, slip=SLIP, delay=0):
-    """info 和预测 p[h] 逐行对应。返回每个品种的每日净收益、毛收益和总趟数；仓位按日波动 1% 归一。"""
+def book(info, p, slip=SLIP, delay=0, scale=0.01, cap=5):
+    """info 和预测 p[h] 逐行对应。返回每个品种的每日净收益、毛收益和总趟数；仓位是 scale / 日波动，上限 cap 倍。"""
     net, gross, trips = {}, {}, 0
     for name, ix in info.groupby("pair", sort=False).indices.items():
         q = info.iloc[ix]
@@ -118,7 +118,7 @@ def book(info, p, slip=SLIP, delay=0):
         op = q.op.ffill()
         step = (op.shift(-1) / op - 1).to_numpy().copy()
         step[np.append(np.diff(q.index.tz_localize(None).to_numpy()) > np.timedelta64(4, "D"), True)] = 0
-        unit = np.minimum(0.01 / (v * 288 ** 0.5), 5)
+        unit = np.minimum(scale / (v * 288 ** 0.5), cap)
         turn = np.abs(np.diff(np.r_[0, held]))
         night = (q.day != q.day.shift()).to_numpy() * q.day.diff().dt.days.clip(1, 3).fillna(0).to_numpy()
         g = np.nan_to_num(held * step * unit)
