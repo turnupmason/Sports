@@ -15,11 +15,12 @@ from statistics import NormalDist, mean, stdev
 
 DATA = Path(__file__).parent / "data"
 SHARP = "pinnacle"
-BOOKS = [SHARP, "draftkings", "fanduel", "betmgm", "williamhill_us", "betrivers",
-         "espnbet", "fanatics", "kalshi", "polymarket"]
+# 免费版能拿到的；Caesars、Fanatics 要付费。超过 10 家额度翻倍
+BOOKS = [SHARP, "draftkings", "fanduel", "betmgm", "betrivers", "espnbet",
+         "kalshi", "polymarket", "polymarket_us"]
 MARKETS = ["h2h", "spreads", "totals"]
-# 交易所吃单费率，每份合约收 费率*p*(1-p)
-FEES = {"kalshi": 0.07, "polymarket": 0.05}
+# 交易所吃单费率，每份合约收 费率*p*(1-p)。polymarket_us 的费率未核实，暂按国际版
+FEES = {"kalshi": 0.07, "polymarket": 0.05, "polymarket_us": 0.05}
 MIN_EV = 0.02
 MAX_EV = 0.10  # 再高多半是盘口过期或数据错，不当机会
 MAX_STALE = timedelta(minutes=15)  # 两边报价时间差太多，比出来的 EV 是假的
