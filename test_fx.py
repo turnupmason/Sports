@@ -5,6 +5,8 @@ import pandas as pd
 
 import factors
 import fx
+import hourly
+import intraday
 
 
 def fake(days=1600, drift=0.0):
@@ -44,6 +46,36 @@ class Test(unittest.TestCase):
         future = np.sign(price.shift(-1) - price)
         self.assertGreater(fx.stats(fx.backtest(future, price, carry, costs=0)[0])["夏普"], 10)
         self.assertLess(fx.stats(fx.backtest(-future, price, carry, costs=0)[0])["夏普"], -10)
+
+    def test_intraday_no_lookahead(self):
+        """改掉某个时点之后的行情，之前的日内仓位都不能变。cut 落在交易日中间，能抓到偷看当天的错误。"""
+        rng, index = np.random.default_rng(0), pd.date_range("2015-01-01", periods=9000, freq="h", tz="UTC")
+        def bars(noise):
+            c = pd.Series(np.exp(np.cumsum(noise)), index)
+            d = pd.DataFrame({"open": c.shift().fillna(1.0), "close": c, "half": 1e-5})
+            d["high"], d["low"] = d[["open", "close"]].max(axis=1) * 1.0005, d[["open", "close"]].min(axis=1) * 0.9995
+            ny, ldn = index.tz_convert("America/New_York"), index.tz_convert("Europe/London")
+            d["ny"], d["ldn"], d["dow"] = ny.hour, ldn.hour, ny.dayofweek
+            d["day"] = (ny + pd.Timedelta(hours=7)).normalize().tz_localize(None)
+            return d
+        a = rng.normal(0, 0.002, 9000)
+        for cut in range(8000, 8024, 3):
+            b = a.copy()
+            b[cut:] = -3 * b[cut:]
+            one, two = bars(a), bars(b)
+            for (name, (_, x)), (_, y) in zip(intraday.library(one).items(), intraday.library(two).values()):
+                np.testing.assert_allclose(x.to_numpy()[:cut], y.to_numpy()[:cut], err_msg=f"{name} {cut}")
+
+    def test_hourly_accounting(self):
+        d = pd.DataFrame({"open": 1.0, "half": 1e-4, "day": pd.date_range("2020-01-01", periods=2000, freq="h").normalize()},
+                         pd.date_range("2020-01-01", periods=2000, freq="h", tz="UTC"))
+        d["open"] = 1 + 0.001 * (np.arange(2000) % 2)
+        pos = pd.Series(0.0, d.index)
+        pos.iloc[1500] = 1  # 1501 开盘买，1502 开盘平
+        gross, net, held = hourly.trade(d, pos)
+        size = held.iloc[1501]
+        self.assertAlmostEqual(gross.iloc[1501], size * (d.open.iloc[1502] / d.open.iloc[1501] - 1))
+        self.assertAlmostEqual((gross - net).sum(), 2 * size * (1e-4 + hourly.SLIP))
 
 
 if __name__ == "__main__":
