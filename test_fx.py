@@ -4,9 +4,11 @@ import numpy as np
 import pandas as pd
 
 import factors
+import fast
 import fx
 import hourly
 import intraday
+import minute
 
 
 def fake(days=1600, drift=0.0):
@@ -76,6 +78,37 @@ class Test(unittest.TestCase):
         size = held.iloc[1501]
         self.assertAlmostEqual(gross.iloc[1501], size * (d.open.iloc[1502] / d.open.iloc[1501] - 1))
         self.assertAlmostEqual((gross - net).sum(), 2 * size * (1e-4 + hourly.SLIP))
+
+    def test_fast_no_lookahead(self):
+        """改掉某时点之后的行情，之前的快线特征和交易成本估计都不能变。"""
+        rng, n = np.random.default_rng(0), 6000
+        index = pd.date_range("2015-01-01", periods=n, freq="5min", tz="UTC")
+        moves = {p: rng.normal(0, 2e-4, n) for p in minute.PAIRS}
+        def build(bend):
+            out = {}
+            for p, a in moves.items():
+                a = np.where(np.arange(n) >= 5001, bend * a, a)
+                m = pd.Series(np.exp(np.cumsum(a)), index)
+                o = m.shift().fillna(1.0)
+                out[p] = pd.DataFrame({"mid": m, "hi": m * 1.0001, "lo": m * 0.9999, "bo": o * (1 - 1e-5), "ao": o * (1 + 1e-5)})
+            return list(fast.features(out))
+        for (name, f, i), (_, g, j) in zip(build(1), build(-3)):
+            cut = f.index < index[5001]
+            np.testing.assert_allclose(f[cut], g[cut], rtol=1e-3, atol=1e-3, err_msg=name)
+            np.testing.assert_allclose(i.v[cut], j.v[cut])
+
+    def test_minute_fills(self):
+        """市价买在卖价、卖在买价；挂单要被打穿才成交。"""
+        n = 10
+        t = np.arange(n)
+        bid = np.array([1, 1, 1, 1.01, 1.02, 1.02, 1.02, 1.02, 1.02, 1.02])
+        ask = bid + 0.001
+        sig = np.zeros(n, np.int64)
+        sig[0] = 1
+        args = (t, bid, bid, bid, bid, ask, ask, ask, ask, sig, np.full(n, 1e-3))
+        (_, net, _), = minute.play(*args, 0, 4, 0.0, 0.0, 0.0)
+        self.assertAlmostEqual(net, bid[5] / ask[1] - 1)
+        self.assertEqual(len(minute.play(*args, 5, 4, 0.0, 0.0, 0.0)), 0)
 
 
 if __name__ == "__main__":
