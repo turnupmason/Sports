@@ -1,7 +1,9 @@
 import unittest
 
 import numpy as np
+import pandas as pd
 
+import factors
 import nba
 
 
@@ -14,7 +16,11 @@ class NoPeeking(unittest.TestCase):
         box, team = box[box.game_id.isin(games.game_id)], team[team.game_id.isin(games.game_id)]
         day = games.game_date[games.game_date >= "2024-01-15"].iloc[0]
         games = games[games.game_date <= day]
-        before = nba.build(games, box, team)[0]
+        crew = pd.DataFrame({"game_id": games.game_id, "official_display_name": "裁判"})
+
+        def table(g, b, t):
+            return nba.build(g, b, t, extra=factors.Factors(g, {}, crew))[0]
+        before = table(games, box, team)
 
         rng = np.random.default_rng(0)
         g2, b2, t2 = games.copy(), box.copy(), team.copy()
@@ -26,7 +32,7 @@ class NoPeeking(unittest.TestCase):
         q = t2.game_id.isin(late)
         t2 = t2.astype({c: float for c in t2.columns[2:]})
         t2.loc[q, t2.columns[2:]] = rng.integers(20, 120, (q.sum(), len(t2.columns) - 2))
-        after = nba.build(g2, b2, t2)[0]
+        after = table(g2, b2, t2)
 
         cols = [c for c in before if c not in ("home_score", "away_score", "date")]
         self.assertGreater((before.date == day).sum(), 3)

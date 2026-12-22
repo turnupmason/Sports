@@ -1,25 +1,10 @@
-"""NBA 比分预测。所有特征只用开赛前已知的数据。用法：
-  python nba.py update     下载或更新比赛数据到 hoopr/
-  python nba.py backtest   逐赛季向前回测，和收盘盘口比
-  python nba.py predict [2026-12-25] [--out "球员,球员"] [--in "球员"]
-                           预测当天比分。默认名单和上一场相同，伤停用 --out/--in 改
-数据：sportsdataverse hoopR-nba-data（CC BY 4.0）
-"""
-import argparse
+"""NBA 数据和球队、球员状态。所有特征只用开赛前已知的数据。数据：sportsdataverse hoopR-nba-data（CC BY 4.0）"""
 import subprocess
 from collections import defaultdict
-from datetime import datetime
 from pathlib import Path
-from statistics import NormalDist
-from zoneinfo import ZoneInfo
 
 import numpy as np
 import pandas as pd
-from sklearn.linear_model import RidgeCV
-from sklearn.pipeline import make_pipeline
-from sklearn.preprocessing import StandardScaler
-
-import ev
 
 REPO = Path(__file__).parent / "hoopr"
 FIRST = 2010
@@ -44,7 +29,8 @@ def update():
         subprocess.run(["git", "clone", "-q", "--depth", "1", "--filter=blob:none", "--no-checkout",
                         "https://github.com/sportsdataverse/hoopR-nba-data", REPO], check=True)
         subprocess.run(["git", "-C", REPO, "sparse-checkout", "set", "--no-cone", "/nba/player_box/parquet/*",
-                        "/nba/team_box/parquet/*", "/nba/schedules/parquet/*", "/nba/betting_lines/*"], check=True)
+                        "/nba/team_box/parquet/*", "/nba/schedules/parquet/*", "/nba/betting_lines/*",
+                        "/nba/officials/parquet/*"], check=True)
     subprocess.run(["git", "-C", REPO, "fetch", "-q", "--depth", "1", "origin", "HEAD"], check=True)
     subprocess.run(["git", "-C", REPO, "checkout", "-q", "FETCH_HEAD"], check=True)
 
@@ -64,6 +50,7 @@ def load():
     games = games[games.season_type.isin([2, 3, 5]) & (games.home_id <= 30) & (games.away_id <= 30)]
     for c in ("home_id", "away_id", "home_score", "away_score"):
         games[c] = games[c].astype(int)
+    games["start"] = pd.to_datetime(games.date, utc=True)
     games["game_date"] = pd.to_datetime(games.game_date)
     games = games.drop_duplicates("game_id").sort_values(["game_date", "game_id"]).reset_index(drop=True)
 
@@ -158,7 +145,7 @@ class State:
         th, ta = teams.get(h), teams.get(a)
         for t in (h, a):
             now, _ = self.lineup([(p, s) for p, s, _ in players[t]])
-            self.last_names[t] = [(p, s) for p, s, m in players[t] if m > 0] or self.last_names.get(t, [])
+            self.last_names[t] = [(p, s) for p, s, _ in players[t]]
             self.usual[t] = now if t not in self.usual else F_DECAY * self.usual[t] + (1 - F_DECAY) * now
             roster = dict(self.last_lineup.get(t, {}))
             for (pid, starter, minutes), row in zip(players[t], stats[t]):
@@ -212,7 +199,16 @@ class State:
                 self.league = 0.999 * self.league + 0.001 * f
 
 
-def build(games, box, team, lineups=True, until=None):
+def game_row(state, g, home_players, away_players):
+    h = state.features(g.home_id, g.game_date, home_players)
+    a = state.features(g.away_id, g.game_date, away_players)
+    where = state.context(g.home_id, g.away_id, g.neutral_site)
+    return ({"game_id": g.game_id, "season": g.season, "date": g.game_date, "home_score": g.home_score, "away_score": g.away_score}
+            | dict(zip(["h_" + n for n in NAMES], h)) | dict(zip(["a_" + n for n in NAMES], a))
+            | dict(zip(["home_court", "home_edge", "hca", "mu", "mu_pace"], where)) | {"playoff": g.season_type == 3})
+
+
+def build(games, box, team, lineups=True, until=None, extra=None):
     """逐日向前：先给当天所有比赛出特征，再用当天结果更新。lineups=False 时假设名单和上一场相同。"""
     state, rows = State(), []
     done = games[games.status_type_completed.eq(True) & (games.home_score > 0)]
@@ -235,141 +231,10 @@ def build(games, box, team, lineups=True, until=None):
             def names(t):
                 now = [(p, s) for p, s, _ in players[g.game_id][t]]
                 return now if lineups else state.last_names.get(t) or now
-            h = state.features(g.home_id, date, names(g.home_id))
-            a = state.features(g.away_id, date, names(g.away_id))
-            rows.append((g.game_id, g.season, date, g.home_score, g.away_score,
-                         *h, *a, *state.context(g.home_id, g.away_id, g.neutral_site), g.season_type == 3))
+            h, a = names(g.home_id), names(g.away_id)
+            rows.append(game_row(state, g, h, a) | (extra.row(state, g, h, a) if extra else {}))
         for g in today:
+            if extra:
+                extra.learn(g, players[g.game_id], stats[g.game_id], teams[g.game_id])
             state.learn(g, players[g.game_id], stats[g.game_id], teams[g.game_id])
-    cols = (["game_id", "season", "date", "home_score", "away_score"] + ["h_" + n for n in NAMES]
-            + ["a_" + n for n in NAMES] + ["home_court", "home_edge", "hca", "mu", "mu_pace", "playoff"])
-    return pd.DataFrame(rows, columns=cols), state
-
-
-def matrices(f):
-    h, a = f[["h_" + n for n in NAMES]].to_numpy(float), f[["a_" + n for n in NAMES]].to_numpy(float)
-    where = f[["home_court", "home_edge", "hca", "playoff"]].to_numpy(float)
-    level = f[["mu", "mu_pace", "playoff"]].to_numpy(float)
-    return {"margin": np.hstack([h - a, where]), "total": np.hstack([h + a, level])}
-
-
-def targets(f):
-    return {"margin": (f.home_score - f.away_score).to_numpy(float),
-            "total": (f.home_score + f.away_score).to_numpy(float)}
-
-
-def fit_predict(train, test):
-    """返回 {margin/total: (预测值, 误差标准差)}。越近的赛季权重越高，总分水平变得快所以衰减更快。"""
-    age, out = train.season.max() - train.season.to_numpy(), {}
-    for k, decay in (("margin", 0.95), ("total", 0.85)):
-        x, y, w = matrices(train)[k], targets(train)[k], decay ** age
-        model = make_pipeline(StandardScaler(), RidgeCV(np.logspace(1, 5, 17)))
-        model.fit(x, y, ridgecv__sample_weight=w)
-        sd = np.sqrt(np.average((y - model.predict(x)) ** 2, weights=w))
-        out[k] = model.predict(matrices(test)[k]), sd
-    return out
-
-
-def backtest():
-    lines = pd.read_parquet(REPO / "nba/betting_lines/closing_lines_odds_api.parquet").set_index("game_id")
-    for label, lineups in (("知道当天首发和缺阵", True), ("只用上一场的名单", False)):
-        f = build(*load(), lineups=lineups)[0]
-        f = f[f.season >= 2012]
-        parts = []
-        for season in range(2021, f.season.max() + 1):
-            test = f[f.season == season]
-            pred = fit_predict(f[f.season < season], test)
-            parts.append(test[["game_id", "season", "home_score", "away_score"]].assign(
-                margin=pred["margin"][0], total=pred["total"][0]))
-        p = pd.concat(parts).join(lines[["home_point", "over_under"]], on="game_id").dropna()
-        actual = targets(p)
-        print(f"\n{label}：{len(p)} 场，{p.season.min()}–{p.season.max()} 赛季")
-        for k, name, line in (("margin", "分差", -p.home_point), ("total", "总分", p.over_under)):
-            edge, beat = (p[k] - line).to_numpy(), actual[k] - line.to_numpy()
-            coef = np.polyfit(edge, beat, 1)[0]
-            err = 1.96 * beat.std() / edge.std() / len(edge) ** 0.5
-            print(f"  {name} 平均误差：模型 {np.abs(actual[k] - p[k]).mean():.2f}，收盘盘口 {np.abs(beat).mean():.2f}；"
-                  f"分歧里有多少是对的 {coef:.0%} ± {err:.0%}")
-            for gap in (0, 3, 5):
-                q = (np.abs(edge) >= gap) & (beat != 0)
-                win = (np.sign(edge) == np.sign(beat))[q]
-                print(f"    与盘口相差 {gap}+ 分时下注：胜率 {win.mean():.1%} ± {1.96 * (.25 / len(win)) ** .5:.1%}"
-                      f"（{len(win)} 注，-110 保本 52.4%）")
-
-
-def pinnacle(date):
-    """最近一次快照里 Pinnacle 的盘口：{(客队, 主队): (主队让分, 总分)}。"""
-    files = sorted((ev.DATA / "basketball_nba").glob("*.json.gz"))
-    if not files:
-        return {}
-    *_, last = ev.load("basketball_nba")
-    out = {}
-    for g in last["games"]:
-        if ev.when(g["commence_time"]).astimezone(ZoneInfo("America/New_York")).date() != date.date():
-            continue
-        fair = ev.fair_lines(g)
-        home = [pt for n, pt in fair.get("spreads", {}) if n == g["home_team"]]
-        total = [pt for _, pt in fair.get("totals", {})]
-        if home and total:
-            out[g["away_team"], g["home_team"]] = home[0], total[0]
-    return out
-
-
-def predict(date, out, back):
-    games, box, team = load()
-    f, state = build(games, box, team, until=date)
-    names = (box.dropna(subset="athlete_display_name").drop_duplicates("athlete_id", keep="last")
-             .set_index("athlete_id").athlete_display_name)
-    ids = {n.lower(): i for i, n in names.items()}
-    if unknown := [n for n in out + back if n.lower() not in ids]:
-        raise SystemExit("找不到球员：" + ", ".join(unknown))
-    out, back = {ids[n.lower()] for n in out}, {ids[n.lower()] for n in back}
-    day = games[games.game_date == date]
-    if day.empty:
-        raise SystemExit(f"{date:%Y-%m-%d} 没有比赛")
-    print("数据截至", f.date.max().date())
-    rows, notes = [], []
-    for g in day.itertuples():
-        state.new_season(g.season)
-        row = [g.game_id, g.season, date, 0, 0]
-        for t in (g.home_id, g.away_id):
-            regulars = state.last_lineup[t]
-            lineup = {p: s for p, s in state.last_names[t] if p not in out}
-            lineup |= {p: state.p_start[p] > 0.5 for p in back if p in regulars and p not in lineup}
-            for p in sorted(lineup, key=lambda p: -state.p_exp[p]):
-                if sum(lineup.values()) < 5:
-                    lineup[p] = True
-            row += list(state.features(t, date, list(lineup.items())))
-            starters = "、".join(names[p] for p, s in lineup.items() if s)
-            absent = "、".join(names[p] for p, m in regulars.items() if p not in lineup and m >= 15)
-            notes.append(f"    {names_of(g, t)} 首发 {starters}" + (f"；算作缺阵 {absent}" if absent else ""))
-        rows.append(row + [*state.context(g.home_id, g.away_id, g.neutral_site), g.season_type == 3])
-    pred = fit_predict(f[f.season >= 2012], pd.DataFrame(rows, columns=f.columns))
-    lines = pinnacle(date)
-    for i, g in enumerate(day.itertuples()):
-        (m, sd), t = (pred["margin"][0][i], pred["margin"][1]), pred["total"][0][i]
-        print(f"\n{g.away_display_name} {(t - m) / 2:.1f} @ {g.home_display_name} {(t + m) / 2:.1f}"
-              f"   主队让分 {-m:+.1f}  总分 {t:.1f}  主队胜率 {NormalDist().cdf(m / sd):.0%}")
-        # ESPN 和赔率接口只有快船的写法不同
-        key = tuple(n.replace("LA Clippers", "Los Angeles Clippers") for n in (g.away_display_name, g.home_display_name))
-        if key in lines:
-            print("    Pinnacle 主队让分 {:+g}  总分 {:g}".format(*lines[key]))
-        print("\n".join(notes[2 * i:2 * i + 2]))
-
-
-def names_of(g, team):
-    return g.home_display_name if team == g.home_id else g.away_display_name
-
-
-if __name__ == "__main__":
-    cli = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    cli.add_argument("command", choices=["update", "backtest", "predict"])
-    cli.add_argument("date", nargs="?", default=f"{datetime.now(ZoneInfo('America/New_York')):%Y-%m-%d}")
-    cli.add_argument("--out", default="")
-    cli.add_argument("--in", dest="back", default="")
-    args = cli.parse_args()
-    split = lambda text: [n.strip() for n in text.split(",") if n.strip()]
-    if args.command == "predict":
-        predict(pd.Timestamp(args.date), split(args.out), split(args.back))
-    else:
-        {"update": update, "backtest": backtest}[args.command]()
+    return pd.DataFrame(rows), state

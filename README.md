@@ -17,10 +17,15 @@ python3 ev.py report basketball_nba     # 模拟注单的 CLV
 
 ```bash
 pip install -r requirements.txt
-python3 nba.py update                                  # 下载比赛数据
-python3 nba.py predict --out "Shai Gilgeous-Alexander" # 今天的比分，手动标伤停
-python3 nba.py backtest                                # 2021–2026 赛季和收盘盘口比
-python3 test_nba.py                                    # 防偷看测试
+python3 main.py update                                  # 下载比赛数据
+python3 main.py predict --out "Shai Gilgeous-Alexander" # 今天的比分，手动标伤停
+python3 main.py grade                                   # 给记录过的预测打分
+python3 main.py backtest                                # 2021–2026 赛季和收盘盘口比
+python3 main.py mine                                    # 因子挖掘报告
+python3 test_nba.py                                     # 防偷看测试
 ```
+
+两层：`score_model` 只用赛前基本面和因子预测比分；`edge_model` 再预测盘口会错多少分。
+每个赛季的预测只用更早的赛季训练。加新因子：在 `factors.py` 的 `team` 或 `row` 里加一行，再跑 `mine` 和 `test_nba.py`。
 
 比赛数据来自 [sportsdataverse/hoopR-nba-data](https://github.com/sportsdataverse/hoopR-nba-data)（CC BY 4.0）。
