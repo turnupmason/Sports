@@ -1,8 +1,11 @@
-// 三策略组合：外汇趋势、外汇利差、股指和黄金趋势。规则和 ea.py 一致。
+// 两种模式，规则和 ea.py 一致：
+// HoldOnly=true   只做多股指和黄金，按波动控制仓位（回测证据最好，默认）
+// HoldOnly=false  三策略组合：外汇趋势、外汇利差、股指和黄金趋势（封存期没过关）
 // 没有马丁、网格和亏损加仓。默认只在模拟账户运行。
 #include <Trade/Trade.mqh>
 
-input string Symbols     = "EURUSD,GBPUSD,AUDUSD,NZDUSD,USDJPY,USDCHF,USDCAD,USDNOK,USDSEK,US100,JP225"; // 按平台的实际名称改
+input bool   HoldOnly    = true;
+input string Symbols     = "US100,JP225,XAUUSD"; // 按平台的实际名称改。三策略组合再加 EURUSD,GBPUSD,AUDUSD,NZDUSD,USDJPY,USDCHF,USDCAD,USDNOK,USDSEK
 input double TargetVol   = 0.10;   // 目标年波动
 input double MaxGross    = 6.0;    // 总敞口上限，本金倍数
 input double MaxDrawdown = 0.15;   // 从最高净值回撤到这里就全平并停机
@@ -144,9 +147,9 @@ bool Targets()
       for(int i = 0; i < count; i++)
       {
          double signal = 0;
-         if(s == 0 && isFx[i]) signal = trend[i];
-         if(s == 2 && !isFx[i]) signal = trend[i];
-         if(s == 1 && isFx[i])
+         if(s == 0 && isFx[i] && !HoldOnly) signal = trend[i];
+         if(s == 2 && !isFx[i]) signal = HoldOnly ? 1 : trend[i];
+         if(s == 1 && isFx[i] && !HoldOnly)
          {
             double rank = 0.5;
             for(int j = 0; j < count; j++)
