@@ -12,6 +12,7 @@ import export
 import fast
 import fx
 import minute
+import paper
 
 HERE = Path(__file__).parent
 FIXED = {"纳指": "US100", "日经": "JP225", "黄金": "XAUUSD"}
@@ -86,6 +87,8 @@ def quick():
     with ThreadPoolExecutor(4) as pool:
         bars = {n: (b, p) for n, b, p in pool.map(mt5_bars, [(n, range(2024, 2026)) for n in minute.PAIRS])}
     model = export.live()
+    rows = np.random.default_rng(0).normal(0, 1, (500, 35)).astype("float32")
+    np.testing.assert_allclose(paper.frozen()(rows), np.mean([m.predict(rows) for m in model.values()], axis=0), atol=1e-9)  # 每周记账用的是同一个模型
     price, carry = ea.panel()
     is_fx = np.array([c in carry for c in price])
     with tempfile.TemporaryDirectory() as d:

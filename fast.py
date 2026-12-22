@@ -21,9 +21,13 @@ CURRENCIES = ["USD", "EUR", "GBP", "JPY", "AUD", "CAD", "CHF", "NZD"]
 
 def bars(job):
     name, years = job
-    d = minute.load(name, years)
+    return name, five(minute.load(name, years))
+
+
+def five(d):
+    mid = (d.bc + d.ac) / 2
     g = d.groupby(d.index.floor("5min"))
-    return name, pd.DataFrame({"mid": g.mid.last(), "hi": (g.bh.max() + g.ah.max()) / 2, "lo": (g.bl.min() + g.al.min()) / 2, "bo": g.bo.first(), "ao": g.ao.first()})
+    return pd.DataFrame({"mid": mid.groupby(d.index.floor("5min")).last(), "hi": (g.bh.max() + g.ah.max()) / 2, "lo": (g.bl.min() + g.al.min()) / 2, "bo": g.bo.first(), "ao": g.ao.first()})
 
 
 def features(raw):

@@ -36,10 +36,11 @@ def targets(close, carry, is_fx, hold=False):
     return total * min(1, fx.MAX_GROSS / np.abs(total).sum())
 
 
-def panel(hold=False):
-    gold = hourly.load("XAUUSD")
-    gold = gold[gold.ny == 11].close  # 纽约中午价，和汇率同一时刻
-    gold.index = gold.index.tz_convert("America/New_York").normalize().tz_localize(None)
+def panel(hold=False, gold=None):
+    if gold is None:
+        gold = hourly.load("XAUUSD")
+        gold = gold[gold.ny == 11].close  # 纽约中午价，和汇率同一时刻
+        gold.index = gold.index.tz_convert("America/New_York").normalize().tz_localize(None)
     price = pd.DataFrame({c: fx.fred(s).dropna().reindex(gold.index, method="ffill") for c, (s, *_) in portfolio.INDEX.items()} | {"黄金": gold})
     fx.PAIRS |= EM
     fx.LONG_RATE |= dict.fromkeys(EM, "IRLTLT01USM156N")
@@ -49,9 +50,9 @@ def panel(hold=False):
     return price.dropna(), carry.reindex(gold.index, method="ffill")
 
 
-def backtest(swap_markup, index_markup, hold_only=False):
+def backtest(swap_markup, index_markup, hold_only=False, gold=None):
     """不含快线的部分。"""
-    price, carry = panel(hold_only)
+    price, carry = panel(hold_only, gold)
     carry = carry.reindex(price.index)
     is_fx = np.array([c in carry for c in price])
     c = carry.reindex(columns=price.columns).fillna(0).to_numpy()

@@ -18,19 +18,24 @@ SEALED = 2020
 NEWS_SLIP = 1e-4  # 新闻后头几分钟成交再多滑万分之一
 
 
+def read(files):
+    """FXCM 每周一个文件，合成买卖价表。"""
+    texts = [t for t in (gzip.decompress(f.read_bytes()) for f in files) if len(t) > 100]
+    d = pd.concat([pd.read_csv(io.BytesIO(t)) for t in texts])
+    d.index = pd.to_datetime(d.pop("DateTime"), format="%m/%d/%Y %H:%M:%S.%f", utc=True)
+    d = d[~d.index.duplicated()].sort_index()
+    d.columns = ["bo", "bh", "bl", "bc", "ao", "ah", "al", "ac"]
+    for side in ("o", "h", "l", "c"):  # 报价倒挂的修正为零点差
+        d["a" + side] = d[["a" + side, "b" + side]].max(axis=1)
+    return d
+
+
 def load(name, years):
     parts = []
     for y in years:
         saved = CACHE / "m1" / f"{name}_{y}.pkl"
         if not saved.exists():
-            files = sorted((CACHE / "m1").glob(f"{name}_{y}_*.csv.gz"), key=lambda f: int(f.name.split("_")[2].split(".")[0]))
-            texts = [t for t in (gzip.decompress(f.read_bytes()) for f in files) if len(t) > 100]
-            d = pd.concat([pd.read_csv(io.BytesIO(t)) for t in texts])
-            d.index = pd.to_datetime(d.pop("DateTime"), format="%m/%d/%Y %H:%M:%S.%f", utc=True)
-            d = d[~d.index.duplicated()].sort_index()
-            d.columns = ["bo", "bh", "bl", "bc", "ao", "ah", "al", "ac"]
-            for side in ("o", "h", "l", "c"):  # 报价倒挂的修正为零点差
-                d["a" + side] = d[["a" + side, "b" + side]].max(axis=1)
+            d = read(sorted((CACHE / "m1").glob(f"{name}_{y}_*.csv.gz"), key=lambda f: int(f.name.split("_")[2].split(".")[0])))
             d.to_pickle(saved)
         parts.append(pd.read_pickle(saved))
     d = pd.concat(parts)
