@@ -14,6 +14,7 @@ import intraday
 AHEAD = 8     # 预测未来几小时
 EDGE = 2.5    # 预期收益超过来回成本的几倍才进场
 FIRST = {"直盘": 2014, "黄金": 2008}
+LAST = {"直盘": 2026, "黄金": 2025}  # 黄金数据到 2025 年 6 月
 
 
 def features(d):
@@ -62,7 +63,7 @@ def positions(q):
 
 
 def evaluate(group, end):
-    last = 2019 if end else 2026
+    last = 2019 if end else LAST[group]
     with ProcessPoolExecutor(4) as pool:
         info = pd.concat(pool.map(fit_year, [(group, y, end) for y in range(FIRST[group], last + 1)]))
     net = []
