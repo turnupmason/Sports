@@ -30,7 +30,8 @@ def update():
                         "https://github.com/sportsdataverse/hoopR-nba-data", REPO], check=True)
         subprocess.run(["git", "-C", REPO, "sparse-checkout", "set", "--no-cone", "/nba/player_box/parquet/*",
                         "/nba/team_box/parquet/*", "/nba/schedules/parquet/*", "/nba/betting_lines/*",
-                        "/nba/officials/parquet/*"], check=True)
+                        "/nba/officials/parquet/*", "/nba/player_core/parquet/*",
+                        "/nba/shots/parquet/shots_20[12]*"], check=True)
     subprocess.run(["git", "-C", REPO, "fetch", "-q", "--depth", "1", "origin", "HEAD"], check=True)
     subprocess.run(["git", "-C", REPO, "checkout", "-q", "FETCH_HEAD"], check=True)
 
@@ -46,7 +47,7 @@ def load():
 
     games = read("schedules", "nba_schedule", ["game_id", "season", "season_type", "game_date", "date", "neutral_site",
                  "home_id", "away_id", "home_display_name", "away_display_name", "home_score", "away_score",
-                 "status_type_completed"])
+                 "status_type_completed", "broadcast_market", "home_linescores", "away_linescores"])
     games = games[games.season_type.isin([2, 3, 5]) & (games.home_id <= 30) & (games.away_id <= 30)]
     for c in ("home_id", "away_id", "home_score", "away_score"):
         games[c] = games[c].astype(int)

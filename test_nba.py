@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 
 import factors
+import lineups
 import nba
 
 
@@ -38,6 +39,13 @@ class NoPeeking(unittest.TestCase):
         self.assertGreater((before.date == day).sum(), 3)
         np.testing.assert_array_equal(before[cols].to_numpy(float), after[cols].to_numpy(float))
         self.assertFalse((before.home_score == after.home_score).all())
+
+
+class Names(unittest.TestCase):
+    def test_player_names_match_across_sources(self):
+        self.assertEqual(lineups.plain("Luka Dončić"), lineups.plain("Luka Doncic"))
+        self.assertEqual(lineups.plain("Morez Johnson Jr."), lineups.plain("Morez Johnson"))
+        self.assertEqual(lineups.plain("De'Anthony Melton"), lineups.plain("DeAnthony Melton"))
 
 
 if __name__ == "__main__":

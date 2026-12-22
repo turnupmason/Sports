@@ -1,7 +1,8 @@
 """NBA 因子库，以及逐个检验因子能不能解释收盘盘口的误差（python main.py mine）。
 2021–2023 赛季挑因子，2024–2026 赛季验证；用 Benjamini-Hochberg 控制“试得多总会碰巧中几个”。
 """
-from collections import Counter, defaultdict
+import re
+from collections import defaultdict
 from datetime import timedelta
 from math import asin, cos, log1p, radians, sin, sqrt
 from statistics import NormalDist
@@ -11,6 +12,7 @@ import numpy as np
 import pandas as pd
 
 import nba
+import prices
 
 E, C, M, P = "America/New_York", "America/Chicago", "America/Denver", "America/Los_Angeles"
 # ESPN 球队编号: (纬度, 经度, 时区)
@@ -23,6 +25,7 @@ CITY = {1: (33.76, -84.40, E), 2: (42.37, -71.06, E), 3: (29.95, -90.08, C), 4: 
         24: (29.43, -98.44, C), 25: (35.46, -97.52, C), 26: (40.77, -111.90, M), 27: (38.90, -77.02, E),
         28: (43.64, -79.38, E), 29: (35.14, -90.05, C), 30: (35.23, -80.84, E)}
 ALTITUDE = {7: 1.6, 26: 1.3}  # 公里
+ZONES = [-1, 4, 10, 16, 23.7, 200]  # 英尺：篮下、近、中、远两分、三分（底角另判）
 DISCOVER, CONFIRM = (2021, 2022, 2023), (2024, 2025, 2026)
 
 
@@ -35,7 +38,10 @@ def km(a, b):
 class Factors:
     """接在 nba.build 上：row 在开赛前调用，learn 在当天比赛全部结束后调用。"""
 
-    def __init__(self, games, lines, officials):
+    def __init__(self, games, lines, officials, shots={}, bodies={}):
+        self.shots, self.bodies = shots, bodies
+        self.zone = np.array([1.2, 0.85, 0.85, 0.85, 1.08])  # 各区域联盟平均每次出手得分，边走边更新
+        self.rating, self.scoring, self.edge_home, self.level = defaultdict(float), defaultdict(float), 2.0, 225.0
         self.log = defaultdict(list)
         self.h2h = {}
         self.season = None
@@ -137,6 +143,22 @@ class Factors:
         out["首发近3场平均时间"] = np.mean([np.mean([x["mins"].get(p, 0) for x in log[-3:]] or [0]) for p in starters] or [0])
         out["阵容经验"] = sum(m * log1p(state.p_min[p]) for p, m in exp.items()) / total
         out["可用人数"] = sum(m >= 12 for m in exp.values())
+        for i, name in enumerate(("平均身高", "平均体重", "平均年龄")):
+            have = [(m, self.bodies[p][i]) for p, m in exp.items() if p in self.bodies]
+            weight = sum(m for m, _ in have)
+            mean = sum(m * v for m, v in have) / weight if weight else (78.5, 217, date.year - 26.5)[i]
+            out[name] = date.year + date.month / 12 - mean if i == 2 else mean
+        shot = lambda k, xs, base: (sum(x[k] for x in xs) + 3 * base) / (len(xs) + 3)
+        out["出手质量"], out["放对手出手质量"] = shot("xq", log, 1.0), shot("oxq", log, 1.0)
+        out["近10场投篮运气"], out["近10场对手投篮运气"] = shot("luck", last10, 0), shot("oluck", last10, 0)
+        out["篮下出手占比"], out["放对手篮下占比"] = shot("rim", log, .28), shot("orim", log, .28)
+        out["近10场第四节分差"] = shot("q4", last10, 0)
+        out["市场评分"], out["市场总分评分"] = self.rating[t], self.scoring[t]
+        wins = np.mean([m > 0 for m in margins]) if log else 0.5
+        late = max((date - pd.Timestamp(g.season, 2, 15)).days, 0) / 60 if g.season_type == 2 else 0
+        out["赛季末弱队"] = late * max(0.45 - wins, 0)
+        out["赛季末强队"] = late * max(wins - 0.6, 0)
+        out["本季第几次交手"] = sum(x["foe"] == opp for x in log)
         return out
 
     def row(self, state, g, home_players, away_players):
@@ -164,6 +186,10 @@ class Factors:
         out["场:季后赛"] = float(g.season_type == 3)
         out["场:中立场"] = float(bool(g.neutral_site))
         out["场:高原主场"] = ALTITUDE.get(h, 0)
+        out["场:全国直播"] = float(g.broadcast_market == "national")
+        out["场:市场评分差"] = self.rating[h] - self.rating[a] + (0 if g.neutral_site else self.edge_home)
+        out["场:市场总分评分"] = self.scoring[h] + self.scoring[a] + self.level
+        out["场:出手质量相克"] = 1e3 * ((th["出手质量"] - 1) * (ta["放对手出手质量"] - 1) + (ta["出手质量"] - 1) * (th["放对手出手质量"] - 1))
         out["场:两城距离"] = km(a, h) / 1000
         refs = [self.refs[r] for r in self.crew.get(g.game_id, [])]
         for i, name in enumerate(("裁判总分倾向", "裁判哨数倾向", "裁判主场倾向")):
@@ -175,6 +201,27 @@ class Factors:
         line = self.lines.get(g.game_id)
         margin, total = g.home_score - g.away_score, g.home_score + g.away_score
         ats, ou = (margin + line[0], total - line[1]) if line else (0, 0)
+        if line:
+            gap = -line[0] - (self.rating[h] - self.rating[a] + (0 if g.neutral_site else self.edge_home))
+            self.rating[h] += 0.15 * gap
+            self.rating[a] -= 0.15 * gap
+            self.edge_home += 0.0 if g.neutral_site else 0.005 * gap
+            over = line[1] - (self.scoring[h] + self.scoring[a] + self.level)
+            self.scoring[h] += 0.15 * over
+            self.scoring[a] += 0.15 * over
+            self.level += 0.02 * over
+        quality = {}
+        for t in (h, a):
+            tries, points = self.shots.get((g.game_id, t), (None, None))
+            if tries is None or tries.sum() < 40:
+                quality[t] = (1.0, 0.0, 0.28)
+                continue
+            n = tries.sum()
+            quality[t] = (tries @ self.zone / n, (points.sum() - tries @ self.zone) / n, tries[0] / n)
+            self.zone += 0.002 * np.where(tries > 0, points / np.maximum(tries, 1) - self.zone, 0)
+        quarter = lambda text: [float(v) for v in re.findall(r"'value': ([\d.]+)", str(text))]
+        qh, qa = quarter(g.home_linescores), quarter(g.away_linescores)
+        q4 = np.clip(qh[3] - qa[3], -20, 20) if len(qh) > 3 and len(qa) > 3 else 0
         cols = [nba.STATS.index(c) for c in ("three_point_field_goals_made", "three_point_field_goals_attempted", "fouls")]
         sums = {t: np.sum(stats[t], axis=0)[cols] for t in (h, a)}
         for t, o, pts, opp, sign in ((h, a, g.home_score, g.away_score, 1), (a, h, g.away_score, g.home_score, -1)):
@@ -183,7 +230,9 @@ class Factors:
                                 "minutes": sum(mins.values()), "mins": mins,
                                 "starters": {p for p, s, _ in players[t] if s}, "ats": np.clip(sign * ats, -25, 25),
                                 "ou": np.clip(ou, -35, 35), "m3": sums[t][0], "a3": sums[t][1],
-                                "om3": sums[o][0], "oa3": sums[o][1]})
+                                "om3": sums[o][0], "oa3": sums[o][1], "foe": o, "q4": sign * q4,
+                                "xq": quality[t][0], "luck": quality[t][1], "rim": quality[t][2],
+                                "oxq": quality[o][0], "oluck": quality[o][1], "orim": quality[o][2]})
             self.h2h[t, o] = np.clip(pts - opp, -30, 30)
         now = np.array([total, sums[h][2] + sums[a][2], margin])
         for r in self.crew.get(g.game_id, []):
@@ -191,14 +240,43 @@ class Factors:
         self.league = self.league * 0.995 + now * 0.005
 
 
+def shot_table():
+    """{(比赛, 球队): (五个区域的出手数, 得分)}"""
+    out = {}
+    for f in sorted((nba.REPO / "nba/shots/parquet").glob("*.parquet")):
+        s = pd.read_parquet(f, columns=["game_id", "team_id", "type_text", "scoring_play", "coordinate_x_raw", "coordinate_y_raw"])
+        s = s[~s.type_text.str.contains("Free Throw", na=False)].dropna(subset=["team_id"])
+        x, y = s.coordinate_x_raw - 25, s.coordinate_y_raw
+        zone = np.digitize(np.hypot(x, y), ZONES[1:-1], right=True)
+        zone = np.where((x.abs() >= 21.9) & (y <= 9), 4, zone)
+        made = s.scoring_play.eq(True).to_numpy() * np.where(zone == 4, 3, 2)
+        flat = pd.DataFrame({"g": s.game_id.astype(int), "t": s.team_id.astype(int), "z": zone, "n": 1, "p": made})
+        wide = flat.groupby(["g", "t", "z"]).sum().unstack(fill_value=0).reindex(
+            columns=pd.MultiIndex.from_product([["n", "p"], range(5)]), fill_value=0)
+        out |= {k: (v[:5], v[5:]) for k, v in zip(wide.index, wide.to_numpy(float))}
+    return out
+
+
+def body_table():
+    """{球员: (身高, 体重, 出生年份)}"""
+    d = pd.concat(pd.read_parquet(f, columns=["athlete_id", "height", "weight", "date_of_birth"])
+                  for f in sorted((nba.REPO / "nba/player_core/parquet").glob("*.parquet")))
+    d = d.dropna().drop_duplicates("athlete_id", keep="last")
+    born = pd.to_datetime(d.date_of_birth, utc=True)
+    return dict(zip(d.athlete_id, zip(d.height.astype(float), d.weight.astype(float), born.dt.year + born.dt.month / 12)))
+
+
 def table(until=None, lineups=True):
     """基本面特征 + 全部因子 + 收盘盘口。返回 (表, State, Factors, 数据)，后三个给每日预测用。"""
     data = games, box, team = nba.load()
     lines = pd.read_parquet(nba.REPO / "nba/betting_lines/closing_lines_odds_api.parquet").set_index("game_id")
     lines = {i: (r.home_point, r.over_under) for i, r in lines.iterrows() if r.over_under == r.over_under}
+    if prices.FILE.exists():  # 数据集里没有本赛季盘口，用 DraftKings 收盘价补
+        p = pd.read_csv(prices.FILE).dropna(subset=["dk_close_spread", "dk_close_total"])
+        lines = dict(zip(p.game_id, zip(p.dk_close_spread, p.dk_close_total))) | lines
     officials = pd.concat(pd.read_parquet(f, columns=["game_id", "official_display_name"])
                           for f in (nba.REPO / "nba/officials/parquet").glob("*.parquet"))
-    extra = Factors(games, lines, officials)
+    extra = Factors(games, lines, officials, shot_table(), body_table())
     f, state = nba.build(games, box, team, until=until, lineups=lineups, extra=extra)
     f["home_point"] = f.game_id.map({i: v[0] for i, v in lines.items()})
     f["over_under"] = f.game_id.map({i: v[1] for i, v in lines.items()})
