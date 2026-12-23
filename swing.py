@@ -14,12 +14,18 @@ COST, BORROW, POOL = 5e-4, 0.01, 500
 
 
 def load():
-    a, b = (pd.read_parquet(FOLDER / f"daily_{k}.parquet") for k in ("split", "raw"))
-    raw = b.pivot(index="t", columns="s", values="c")
-    p = {k: a.pivot(index="t", columns="s", values=k).reindex(raw.index).astype("float32") for k in "ohlcv"}
-    money = (raw * b.pivot(index="t", columns="s", values="v")).rolling(20).mean()
+    read = lambda f, cols: pd.read_parquet(FOLDER / f"daily_{f}.parquet", columns=["s", "t", *cols])
+    wide = lambda x, k: x.pivot(index="t", columns="s", values=k).astype("float32")
+    b = read("raw", "cv")
+    raw = wide(b, "c")
+    money = (raw * wide(b, "v")).rolling(20).mean()
     ok = (raw >= 5) & (money.where(raw >= 5).rank(axis=1, ascending=False) <= POOL)
-    return p, ok
+    ok = ok.loc[:, ok.any()]  # 从没进过前 500 的不用留，省内存
+    ok.columns = ok.columns.astype(str)
+    del b, raw, money
+    a = read("split", "ohlcv")
+    a = a[a.s.isin(ok.columns)].astype({"s": str})
+    return {k: wide(a, k).reindex(index=ok.index, columns=ok.columns) for k in "ohlcv"}, ok
 
 
 def scores(p):
