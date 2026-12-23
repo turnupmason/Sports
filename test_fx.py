@@ -174,28 +174,33 @@ class Test(unittest.TestCase):
         for i in range(300, 900, 7):
             self.assertEqual(daybot.vote(list(c[:i + 1])), want[i])
 
-    def test_daybot_rebalances_only_big_gaps(self):
+    def test_daybot_rebalances(self):
+        """波段差不到一成不动；闲钱买短债，给日内留够保证金；先卖后买；总额不超。"""
         import daybot
-        sent, now = [], {"qty": 100}
+        sent, now = [], {"QQQM": 100, "SGOV": 0, "SPY": 5}
 
         def call(method, url, body=None):
             if url.endswith("/account"):
                 return {"multiplier": "2"}
             if url.endswith("/positions"):
-                return [{"symbol": "QQQM", "qty": str(now["qty"])}, {"symbol": "SPY", "qty": "5"}]
+                return [{"symbol": k, "qty": str(v)} for k, v in now.items()]
             if "snapshot" in url:
                 return {"latestTrade": {"p": 100.0}}
             sent.append((body["side"], body["symbol"], body["qty"]))
-            now["qty"] += int(body["qty"]) * (1 if body["side"] == "buy" else -1)
+            now[body["symbol"]] += int(body["qty"]) * (1 if body["side"] == "buy" else -1)
 
         old, daybot.call = daybot.call, call
         try:
-            daybot.rebalance(0.25, 41000)  # 该 102 股，差 2 股，不动
-            daybot.rebalance(0.75, 40000)
-            daybot.rebalance(0, 40000)
+            daybot.rebalance(0.25, 1, 41000)  # 该 102 股，差 2 股不动；闲钱 0.98-0.244
+            self.assertEqual(sent, [("buy", "SGOV", "301")])
+            daybot.rebalance(1.5, 1, 40000)  # 先卖短债再买波段
+            self.assertEqual(sent[1:], [("sell", "SGOV", "301"), ("buy", "QQQM", "500")])
+            daybot.rebalance(0, 2, 40000)  # 日内满仓 1.9 倍时短债只能放 1.9-2×1.9/3
+            self.assertEqual(sent[3:], [("sell", "QQQM", "600"), ("buy", "SGOV", "253")])
+            now["TQQQ"] = -120
+            self.assertEqual(daybot.room(40000, "QQQM"), 40000 * 1.9 - 25300 - 24000)  # 做空的 TQQQ 一块占两块
         finally:
             daybot.call = old
-        self.assertEqual(sent, [("buy", "QQQM", "200"), ("sell", "QQQM", "300")])
 
     def test_daybot_flips_through_flat(self):
         import daybot
@@ -203,7 +208,7 @@ class Test(unittest.TestCase):
 
         def call(method, url, body=None):
             if method == "GET":
-                return [{"symbol": "SHY", "qty": "5"}] + ([{"symbol": "QQQ", "qty": str(state["qty"])}] if state["qty"] else [])
+                return [{"symbol": "SHY", "qty": "5"}] + ([{"symbol": "TQQQ", "qty": str(state["qty"])}] if state["qty"] else [])
             log.append((body["side"], body["qty"]))
             state["qty"] += int(body["qty"]) * (1 if body["side"] == "buy" else -1)
         old, daybot.call = daybot.call, call
@@ -228,7 +233,7 @@ class Test(unittest.TestCase):
         c = 100 * np.exp(np.cumsum(step.ravel())).reshape(n, 390)
         o = np.r_[100.0, c.ravel()[:-1]].reshape(n, 390)
         book = {d: {m: (o[i, m], max(o[i, m], c[i, m]), min(o[i, m], c[i, m]), c[i, m], 100.0) for m in range(390)} for i, d in enumerate(days)}
-        clock, qty, log, broken = {"t": real(*days[-1].timetuple()[:3], 9, 24, tzinfo=daybot.NY)}, {"QQQ": 5, "QQQM": 0}, [], {"buy": 1, "close": 0}
+        clock, qty, log, broken = {"t": real(*days[-1].timetuple()[:3], 9, 24, tzinfo=daybot.NY)}, {"TQQQ": 5, "QQQM": 0, "SGOV": 0}, [], {"buy": 1, "close": 0}
         orders = []
 
         class Now(real):
@@ -249,9 +254,11 @@ class Test(unittest.TestCase):
             if url.endswith("/positions"):
                 return [{"symbol": k, "qty": str(v)} for k, v in qty.items() if v]
             if "snapshot" in url:
-                return {"latestTrade": {"p": 50.0}}
+                return {"latestTrade": {"p": 50.0}, "dailyBar": {"o": 50.0}}
+            if "corporate-actions" in url:
+                return {"corporate_actions": {}}
             minute = (clock["t"].hour - 9) * 60 + clock["t"].minute - 30
-            if body["symbol"] == "QQQ":
+            if body["symbol"] == "TQQQ":
                 if minute >= 389 and broken["close"] < 2:
                     broken["close"] += 1
                     raise RuntimeError("断网")
@@ -260,8 +267,8 @@ class Test(unittest.TestCase):
                     raise RuntimeError("断网")
             qty[body["symbol"]] += int(body["qty"]) * (1 if body["side"] == "buy" else -1)
             orders.append(dict(body, filled_qty=body["qty"], filled_avg_price="50", filled_at=clock["t"].astimezone(daybot.timezone.utc).isoformat()))
-            if body["symbol"] == "QQQ":
-                log.append((minute, qty["QQQ"]))
+            if body["symbol"] == "TQQQ":
+                log.append((minute, qty["TQQQ"]))
 
         fake = {"send": send, "bars": bars, "closes": lambda now: list(c[:-1, -1]) * 3, "datetime": Now}
         old, sleep = {k: getattr(daybot, k) for k in fake}, daybot.time.sleep
@@ -275,13 +282,13 @@ class Test(unittest.TestCase):
             for k, v in old.items():
                 setattr(daybot, k, v)
         self.assertEqual(log[0], (0, 0))
-        self.assertEqual((qty["QQQ"], broken), (0, {"buy": 0, "close": 2}))
-        have = {"QQQ": 0, "QQQM": 0}
+        self.assertEqual((qty["TQQQ"], broken), (0, {"buy": 0, "close": 2}))
+        have = {"TQQQ": 0, "QQQM": 0, "SGOV": 0}
         for o in orders[1:]:  # 两套合计不超过券商给的 2 倍；第一单是平昨天漏的
             have[o["symbol"]] += int(o["qty"]) * (1 if o["side"] == "buy" else -1)
             self.assertLessEqual(sum(map(abs, have.values())) * 50, 10000 * 2)
         past = [book[d] for d in days[:-1]]
-        full = 10000 * daybot.leverage(past) / book[days[-1]][0][0]
+        full = min(10000 * daybot.leverage(past), 19000) / 3 / 50
         now, day_log, checked = 0, dict(log[1:]), 0
         for m in range(29, 385, 5):  # 每 5 分钟的仓位都等于六份的平均；先断网一次的那格除外
             want = round(full * daybot.target(book[days[-1]], past, m))
@@ -303,14 +310,14 @@ class Test(unittest.TestCase):
                 return cls(2026, 12, 29, 12, tzinfo=tz)
 
         old = daybot.call, daybot.datetime
-        daybot.call, daybot.datetime = lambda method, url, body=None: page if "/orders?" in url else {"latestTrade": {"p": 310.0}}, Now
+        daybot.call, daybot.datetime = lambda method, url, body=None: page if "/orders?" in url else {"corporate_actions": {"cash_dividends": [{"ex_date": "2026-12-28", "symbol": "QQQM", "rate": 0.3}, {"ex_date": "2026-12-23", "symbol": "QQQM", "rate": 9}]}} if "corporate" in url else {"latestTrade": {"p": 310.0}}, Now
         try:
             cash, have = daybot.ledger()
             money = daybot.equity()
         finally:
             daybot.call, daybot.datetime = old
-        self.assertEqual(have, {"QQQ": 0, "QQQM": 50})
-        self.assertAlmostEqual(cash, 10000 - 15000 + 100 - 5000 * 0.0675 / 360 * 5 - 6000 * daybot.SELL_FEE - 4906 * 0.0675 / 360, 1)
+        self.assertEqual(have, {"QQQ": 0, "TQQQ": 0, "QQQM": 50, "SGOV": 0})
+        self.assertAlmostEqual(cash, 10000 - 15000 + 100 - 5000 * 0.0675 / 360 * 5 - 6000 * daybot.SELL_FEE - 4906 * 0.0675 / 360 + 50 * 0.3, 1)  # 除息日当天才买的不算
         self.assertAlmostEqual(money, cash + 15500)
 
 
