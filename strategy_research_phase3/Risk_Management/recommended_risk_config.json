@@ -1,0 +1,128 @@
+{
+ "confirmed": false,
+ "confirmed_说明": "必须由用户本人看过后改。Claude 不改。没改之前 daybot_v3_safe.py 不开工。",
+ "来源": "在第二阶段 risk_config.json 上改 enabled、value、why；保证金比例照抄。每条的数字见 ../Raw_Results/risk_limits.csv。",
+ "limits_说明": "enabled=true：超过就不下这一单，只拦开仓和加仓，减仓和平仓一律不拦（13 条都有测试，见 ../Tests/test_risk3.py）。enabled=false：只报警。",
+ "limits": {
+  "clock_skew_seconds": {
+   "enabled": true,
+   "value": 2,
+   "why": "拦开仓。钟偏了会用到没走完的那根线，或者误了 15:59。历史回放测不了。安全版已扣掉查询耗时，网慢不会误报。"
+  },
+  "bars_behind_minutes": {
+   "enabled": true,
+   "value": 2,
+   "why": "拦开仓，减仓照做（安全版已改）。历史回放 0 次触发。注意：历史用的是全市场行情，实盘最近 15 分钟用 IEX，会不会晚没量过；模拟盘头两周若超过 1% 的判断点触发，退回只报警。"
+  },
+  "bars_missing_minutes": {
+   "enabled": false,
+   "value": 5,
+   "why": "只报警。历史 4 天触发，其中 3 天是 2020 年 3 月熔断（缺 14 分钟是真停牌，不是数据坏）。启用会拦掉这几天之后的全部开仓，B+ 年化少 0.19、A2 少 0.09 个百分点，换不来什么。"
+  },
+  "daily_bars_missing_days": {
+   "enabled": true,
+   "value": 0,
+   "why": "拦波段加仓，减仓照做。历史 0 次。缺一天日线，波段投票就可能错。冻结版第 115 行取日线含不含昨天没证实：若不含，启用第一天就会报出来。"
+  },
+  "quote_age_seconds": {
+   "enabled": false,
+   "value": {
+    "TQQQ": 120,
+    "QQQM": 900,
+    "SGOV": 900
+   },
+   "why": "只报警。按成交算历史触发 23 天，全是 SGOV 上市头一年多成交稀，不是停牌。实盘看的是 IEX，没量过。真停牌时单子 30 秒不成交就撤，已有保护。"
+  },
+  "asset_status": {
+   "enabled": true,
+   "value": true,
+   "why": "拦开仓。券商标记不能交易或不容易借时，单子本来也会被拒；先拦能少一次拒单。历史没有逐日借券记录，测不了。"
+  },
+  "max_order_equity": {
+   "enabled": true,
+   "value": 1.6,
+   "why": "拦开仓。B+、A2 历史最大都是 0.98 倍本金，0 次触发，零代价，只防算错股数。"
+  },
+  "max_orders_per_day": {
+   "enabled": true,
+   "value": 45,
+   "why": "拦开仓。B+ 历史最多一天 42 单，A2 最多 14 单，0 次触发。以后若改跑 A2，应降到 20。"
+  },
+  "max_exposure": {
+   "enabled": true,
+   "value": 1.95,
+   "why": "拦开仓。原来的 2.45 比历史最高 2.40 还高，等于没设。1.95 是第二阶段配置里就写好的备选（规则 1.9 加一点取整余地），不是看了收益挑的。回放：最高敞口 2.40 降到 1.96，超过 2 倍的日子从 72 天降到 0；年化变化 B+ ＋0.08、A2 ＋0.04 个百分点，属于噪声，当 0 看。代价：约 3% 的日子有单子被拦，主要是 15:51 的波段加仓推迟到 15:59。它只管下单，管不了价格自己涨上去：超过 1.9 的日子仍有 552 天。"
+  },
+  "margin_use": {
+   "enabled": true,
+   "value": 1.0,
+   "why": "拦开仓。B+ 历史最高 0.985，A2 0.925，0 次触发。若券商对 TQQQ 收 100% 保证金，B+ 会有 2 天超。上线前核对 /v2/assets/TQQQ。"
+  },
+  "buying_power": {
+   "enabled": true,
+   "value": 1.0,
+   "why": "拦开仓。按“净值减已占保证金”近似，历史最高用到 0.82，0 次触发。券商真实购买力没有历史，只能近似。超了券商本来也会拒。"
+  },
+  "day_loss": {
+   "enabled": true,
+   "value": 0.06,
+   "why": "拦开仓，并要人工看账。历史下单时最多亏 5.2%，0 次触发。注意：大跌日的日内空单也会被拦，而它本来能对冲波段。更严的 2%、3% 试过，一好一坏，是碰运气，不采用。"
+  },
+  "day_gain": {
+   "enabled": true,
+   "value": 0.15,
+   "why": "拦开仓。历史最高 12.9%，离原来的 13% 只差一点，放宽到 15%。它防的是拆股没换算这类账算错：净值虚高会让仓位跟着放大。"
+  }
+ },
+ "margin_说明": "占用保证金＝市值×比例。initial 是开仓要的，maintenance 是拿着要的。运行时再和券商 /assets 给的 margin_requirement_long/short 比，取高的。出处见 Alpaca_Rules.md。",
+ "short_price_buffer": 1.03,
+ "short_price_buffer_why": "Alpaca 给市价做空单估值时按卖一价加 3%。",
+ "short_floor_per_share": 5.0,
+ "short_floor_per_share_why": "Alpaca：股价 5 美元以上的空头，维持保证金至少每股 5 美元。",
+ "margin": {
+  "QQQ": {
+   "long": {
+    "initial": 0.5,
+    "maintenance": 0.3
+   },
+   "short": {
+    "initial": 0.5,
+    "maintenance": 0.3
+   },
+   "why": "Reg T 初始 50%；Alpaca 表：普通股票多 30%、空 30%。机器人现在不买 QQQ，留着算旧账。"
+  },
+  "QQQM": {
+   "long": {
+    "initial": 0.5,
+    "maintenance": 0.3
+   },
+   "short": {
+    "initial": 0.5,
+    "maintenance": 0.3
+   },
+   "why": "同 QQQ，不带杠杆。"
+  },
+  "SGOV": {
+   "long": {
+    "initial": 0.5,
+    "maintenance": 0.3
+   },
+   "short": {
+    "initial": 0.5,
+    "maintenance": 0.3
+   },
+   "why": "没查到短债 ETF 的单独规定，按普通股票算。"
+  },
+  "TQQQ": {
+   "long": {
+    "initial": 0.75,
+    "maintenance": 0.75
+   },
+   "short": {
+    "initial": 0.9,
+    "maintenance": 0.9
+   },
+   "why": "多：Alpaca 表写明三倍 ETF 75%。空：Alpaca 表没单列，按 FINRA 规则 30%×3＝90%。初始不能比维持低，所以取一样。员工 2024 年在论坛说过 TQQQ 要 100%，上真钱前看 /assets 的实际值。"
+  }
+ }
+}
