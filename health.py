@@ -46,7 +46,7 @@ if __name__ == "__main__":
     per_bp = (raw - now.日内).mean() * 252  # 每多 1bp 成本一年少赚多少
     print(f"\nQQQ 每天成交 {adv / 1e9:.0f} 十亿美元，决策后那一分钟中位 {np.median(dollars) / 1e6:.0f} 百万；每边多 1bp 每年少赚 {per_bp:.1%}")
     for m in (1e5, 1e6, 5e6, 1e7, 5e7, 1e8):
-        size = m * 1.3  # 平均仓位约 1.3 倍
+        size = m * 1.66  # 每单平均 1.66 倍本金
         hit = vol * 1e4 * (size / adv) ** .5  # 平方根冲击公式，系数取 1
         print(f"  本金 {m / 1e6:g} 百万：占那一分钟成交 {size / np.median(dollars):.1%}，冲击约 {hit:.2f}bp，每年少赚约 {hit * per_bp:.1%}")
     print("\n扣税后年化（每年交，按短期）")
