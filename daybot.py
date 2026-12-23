@@ -215,11 +215,14 @@ def held(symbol=TRADE):
 
 
 def settle(want, symbol=TRADE):
-    """等到仓位变成 want。"""
+    """等到仓位变成 want。等不到（比如熔断停牌）就把挂着的单撤掉，免得 5 分钟后再下一单、复牌时两单一起成交。"""
     for _ in range(30):
         if held(symbol) == want:
             return
         time.sleep(1)
+    for o in call("GET", f"{BROKER}/orders?status=open&symbols={symbol}"):
+        if o["client_order_id"].startswith("ea-"):
+            call("DELETE", f"{BROKER}/orders/{o['id']}")
     raise RuntimeError(f"30 秒还没成交到 {want} 股")
 
 

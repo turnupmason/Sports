@@ -222,6 +222,29 @@ class Test(unittest.TestCase):
             daybot.call = old
         self.assertEqual(log, [("buy", "2"), ("sell", "12"), ("sell", "7"), ("buy", "7")])
 
+    def test_daybot_cancels_stuck_orders(self):
+        """停牌时单子挂着不成交：每次都先撤掉，复牌后不会买重；别的程序的单不碰。"""
+        import daybot
+        pending, posts = {"x": "other"}, []
+
+        def call(method, url, body=None):
+            if method == "POST":
+                posts.append(body["client_order_id"])
+                pending[str(len(posts))] = body["client_order_id"]
+            elif method == "DELETE":
+                pending.pop(url.rsplit("/", 1)[1])
+            elif "/orders?" in url:
+                return [{"id": k, "client_order_id": v} for k, v in pending.items()]
+            return []
+
+        old, nap, daybot.call, daybot.time.sleep = daybot.call, daybot.time.sleep, call, lambda s: None
+        try:
+            for _ in range(3):
+                self.assertRaises(RuntimeError, daybot.move, 6)
+        finally:
+            daybot.call, daybot.time.sleep = old, nap
+        self.assertEqual((len(posts), pending), (3, {"x": "other"}))
+
     def test_daybot_whole_day_with_failures(self):
         """假时钟、假券商跑完一整天：开盘有昨天漏平的、中途下单失败、收盘平仓先失败两次，最后必须空仓，每次成交后的方向和 decide 一致。"""
         import daybot
