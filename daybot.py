@@ -1,5 +1,6 @@
 """两套策略一起跑的自动交易，在 Alpaca 模拟盘。只用 Python 自带的库，Mac 上能直接跑。
-【日内 QQQ】规则和 day.py 的“噪音区突破 30分”一样。10:00 到 15:30 每半小时看一次：价格高出噪音区和均价线就做多，低于就做空，否则空仓；15:59 全平。
+【日内 QQQ】规则和 day.py 的“噪音区突破 30分”一样：价格高出噪音区和均价线就做多，低于就做空，否则空仓；15:59 全平。
+仓位分六份，10:00 起每 5 分钟轮到一份，每份半小时看一次：只押半点整成绩会带运气（luck.py）。
 仓位让一天波动约 2%，最多 2 倍本金。
 【波段 QQQM】规则和 chart.py 的“过线四条平均”一样：RSI2 超跌、连跌 3 天、MACD 上零轴、站上 50 日线，四条全中拿满 1.5 倍本金，15:51 调一次，能过夜。
 两套用同一个指数的两只基金，账不会混。账户里别的不碰。
@@ -179,24 +180,30 @@ def settle(want, symbol=SYMBOL):
     raise RuntimeError(f"30 秒还没成交到 {want} 股")
 
 
-def move(way, shares):
+def target(today, past, m):
+    """六份的平均方向，-1 到 1。每次都从今天的行情重算，中途重启也一样。"""
+    return sum(decide(today, past, i) for i in range(m, m - 30, -5) if i >= 29) / 6
+
+
+def move(want):
+    """QQQ 调到 want 股，负数是做空。多空要先过零。"""
     now = held()
-    if (now > 0) - (now < 0) == way:
+    if now == want:
         return
-    if now:
+    if now * want < 0:
         order(SYMBOL, -now)
         settle(0)
-    if way and shares:
-        order(SYMBOL, way * shares)
-        settle(way * shares)
-    print(f"{datetime.now(NY):%H:%M:%S} {'做多' if way > 0 else '做空' if way < 0 else '平仓'} {shares if way else ''}", flush=True)
+        now = 0
+    order(SYMBOL, want - now)
+    settle(want)
+    print(f"{datetime.now(NY):%H:%M:%S} QQQ 调到 {want} 股", flush=True)
 
 
 def flat():
     """日内仓位必须平掉，失败就每 5 秒再来，最多试到收盘。"""
     for left in range(9, -1, -1):
         try:
-            return move(0, 0)
+            return move(0)
         except Exception as e:
             print(f"{datetime.now(NY):%H:%M:%S} 平仓出错：{e}", flush=True)
             if not left:
@@ -229,12 +236,13 @@ def main(look):
         m = min(int((now - open_).total_seconds() // 60) - 1, 389)
         if m < 0 or 0 not in day:
             return print(f"还没开盘。昨天收盘时波段该拿 {vote(closes(now)) * SWING_CAP:.0%}，现在 {held(SWING)} 股")
-        return print(f"日内判断 {decide(day, past, m)}，持仓 {held()} 股；波段该拿 {vote(closes(now) + [close_at(day, m)]) * SWING_CAP:.0%}，现在 {held(SWING)} 股")
+        m -= (m - 29) % 5
+        return print(f"日内判断 {target(day, past, m):.2f}，持仓 {held()} 股；波段该拿 {vote(closes(now) + [close_at(day, m)]) * SWING_CAP:.0%}，现在 {held(SWING)} 股")
     if now < open_ + timedelta(minutes=29) and held():  # 日内的不该过夜，有就是昨天漏平的
         time.sleep(max((open_ + timedelta(seconds=5) - now).total_seconds(), 0))
         flat()
-    share = None
-    for m in list(range(29, 360, 30)) + [380, 388]:  # 第 m 分钟走完就看；380 调波段；388 走完是 15:59，日内的全平
+    share = full = None
+    for m in sorted([*range(29, 385, 5), 380, 388]):  # 第 m 分钟走完就看；380 调波段；388 走完是 15:59，日内的全平
         at = open_ + timedelta(minutes=m + 1, seconds=3)
         wait = (at - datetime.now(NY)).total_seconds()
         if wait < -60:
@@ -257,11 +265,13 @@ def main(look):
                 print(f"{at:%H:%M} 波段该拿 {share:.0%}", flush=True)
                 rebalance(share, equity())
                 continue
-            way = decide(day, past, m)
-            print(f"{at:%H:%M} 价 {close_at(day, m)} 判断 {way}", flush=True)
-            money = equity()
-            move(way, int(min(money * size, room(money, SWING)) / close_at(day, m)))
-        except Exception as e:  # 这次没做成，下个半点按账户实际仓位再来
+            if full is None:  # 今天满仓几股，一天只定一次，免得跟着价格零碎买卖
+                money = equity()
+                full = min(money * size, room(money, SWING)) / day[0][0]
+            way = target(day, past, m)
+            print(f"{at:%H:%M} 价 {close_at(day, m)} 判断 {way:.2f}", flush=True)
+            move(round(full * way))
+        except Exception as e:  # 这次没做成，5 分钟后按账户实际仓位再来
             print(f"{datetime.now(NY):%H:%M:%S} 出错：{e}", flush=True)
     have = {k: held(k) for k in (SYMBOL, SWING)}
     print(f"收工，这本账 {equity():,.0f} 美元（起始 {START:,}），{have}{'' if have == ledger()[1] else '，！！和账本对不上，有别的程序或人动过'}", flush=True)

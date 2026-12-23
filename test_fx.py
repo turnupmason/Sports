@@ -161,6 +161,7 @@ class Test(unittest.TestCase):
         past = [{m: (d.o[i, m], d.h[i, m], d.l[i, m], c[i, m], d.v[i, m]) for m in range(390)} for i in range(n)]
         got = np.array([[daybot.decide(past[i], past[:i], m) for m in range(29, 390, 30)] for i in range(20, n)])
         np.testing.assert_array_equal(got, want[20:, 29::30])
+        self.assertEqual(daybot.target(past[-1], past[:-1], 44), sum(daybot.decide(past[-1], past[:-1], m) for m in (29, 34, 39, 44)) / 6)
         self.assertEqual(set(np.unique(got)), {-1, 0, 1})
 
     def test_daybot_vote_matches_chart(self):
@@ -207,13 +208,14 @@ class Test(unittest.TestCase):
             state["qty"] += int(body["qty"]) * (1 if body["side"] == "buy" else -1)
         old, daybot.call = daybot.call, call
         try:
-            daybot.move(1, 7)  # 已经是多，不动
-            daybot.move(-1, 7)
-            daybot.move(0, 0)
-            daybot.move(0, 0)
+            daybot.move(10)  # 已经是 10 股，不动
+            daybot.move(12)
+            daybot.move(-7)
+            daybot.move(0)
+            daybot.move(0)
         finally:
             daybot.call = old
-        self.assertEqual(log, [("sell", "10"), ("sell", "7"), ("buy", "7")])
+        self.assertEqual(log, [("buy", "2"), ("sell", "12"), ("sell", "7"), ("buy", "7")])
 
     def test_daybot_whole_day_with_failures(self):
         """假时钟、假券商跑完一整天：开盘有昨天漏平的、中途下单失败、收盘平仓先失败两次，最后必须空仓，每次成交后的方向和 decide 一致。"""
@@ -259,7 +261,7 @@ class Test(unittest.TestCase):
             qty[body["symbol"]] += int(body["qty"]) * (1 if body["side"] == "buy" else -1)
             orders.append(dict(body, filled_qty=body["qty"], filled_avg_price="50", filled_at=clock["t"].astimezone(daybot.timezone.utc).isoformat()))
             if body["symbol"] == "QQQ":
-                log.append((minute, np.sign(qty["QQQ"])))
+                log.append((minute, qty["QQQ"]))
 
         fake = {"send": send, "bars": bars, "closes": lambda now: list(c[:-1, -1]) * 3, "datetime": Now}
         old, sleep = {k: getattr(daybot, k) for k in fake}, daybot.time.sleep
@@ -279,10 +281,14 @@ class Test(unittest.TestCase):
             have[o["symbol"]] += int(o["qty"]) * (1 if o["side"] == "buy" else -1)
             self.assertLessEqual(sum(map(abs, have.values())) * 50, 10000 * 2)
         past = [book[d] for d in days[:-1]]
-        for minute, way in log[1:-1]:
-            if way:
-                self.assertEqual(way, daybot.decide(book[days[-1]], past, minute - 1))
-        self.assertGreater(sum(way != 0 for _, way in log), 0)
+        full = 10000 * daybot.leverage(past) / book[days[-1]][0][0]
+        now, day_log, checked = 0, dict(log[1:]), 0
+        for m in range(29, 385, 5):  # 每 5 分钟的仓位都等于六份的平均；先断网一次的那格除外
+            want = round(full * daybot.target(book[days[-1]], past, m))
+            now = day_log.get(m + 1, now)
+            checked += now == want
+        self.assertGreaterEqual(checked, 71)
+        self.assertGreater(len(day_log), 3)
 
     def test_daybot_ledger(self):
         """自己的账：别人的单不算，借钱过夜扣利息，卖出扣规费。"""
