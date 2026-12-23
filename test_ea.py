@@ -19,9 +19,13 @@ HERE = Path(__file__).parent
 FIXED = {"纳指": "US100", "日经": "JP225", "黄金": "XAUUSD"}
 
 
-def build(d, hold):
-    code = (HERE / "MultiStrategy.mq5").read_text().replace("#include <Trade/Trade.mqh>", "").replace("const double &w[]", "const double* w") \
-        .replace("HoldOnly    = true", f"HoldOnly    = {str(hold).lower()}")
+def build(d, hold, us=False):
+    code = (HERE / "MultiStrategy.mq5").read_text().replace("#include <Trade/Trade.mqh>", "").replace("const double &w[]", "const double* w")
+    if not us:
+        for old, new in (("HoldOnly    = false", f"HoldOnly    = {str(hold).lower()}"), ('Symbols     = ""', 'Symbols     = "US100,JP225,XAUUSD"'),
+                         ('CarryPairs  = ""', 'CarryPairs  = "EURUSD,GBPUSD,AUDUSD,NZDUSD,USDJPY,USDCHF,USDCAD,USDNOK,USDSEK,USDMXN,USDZAR"'), ("TargetVol   = 0.20", "TargetVol   = 0.10")):
+            assert old in code, old
+            code = code.replace(old, new)
     (d / "ea_under_test.h").write_text(code)
     subprocess.run(["g++", "-std=c++17", "-O1", "-w", "-I", str(d), "-I", str(HERE), str(HERE / "test_ea.cpp"), "-o", str(d / "ea")], check=True)
 
@@ -84,7 +88,8 @@ def mt5_bars(job):
                                "spread": ((g.ao.first() - g.bo.first()) / point).round().astype("int64")}), point
 
 
-def quick():
+def quick(us):
+    """us：美国版默认设置，2 倍仓位。"""
     with ThreadPoolExecutor(4) as pool:
         bars = {n: (b, p) for n, b, p in pool.map(mt5_bars, [(n, range(2024, 2026)) for n in minute.PAIRS])}
     model, (found, mean, std) = export.live(), export.net()
@@ -101,7 +106,7 @@ def quick():
     is_fx = np.array([c in carry for c in price])
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)
-        build(d, False)
+        build(d, False, us)
         market(d, price, np.zeros(len(price)), is_fx, len(price))
         kind = np.dtype([("time", "<i8"), ("open", "<f8"), ("high", "<f8"), ("low", "<f8"), ("close", "<f8"), ("spread", "<i8")])
         for end in ("2024-06-12 13:00", "2024-10-30 09:35", "2025-03-12 18:20", "2025-07-01 02:10"):  # 夏令时、欧美夏令时错开的两周、亚洲盘
@@ -129,7 +134,7 @@ def quick():
                 last = b[b.index <= end].iloc[-1]
                 cost = last.spread * point / last.close + 6e-5
                 e = want * v * 24 ** 0.5
-                size = min(ea.FAST_DAY / (v * 288 ** 0.5), ea.FAST_CAP) * np.sign(e) if abs(e) > fast.EDGE * cost else 0
+                size = (1 + us) * min(ea.FAST_DAY / (v * 288 ** 0.5), ea.FAST_CAP) * np.sign(e) if abs(e) > fast.EDGE * cost else 0
                 assert abs(way - size) < 1e-6 and abs(held - size) < 1e-3, (n, way, held, size)
                 traded += size != 0
             assert worst[0] < 1e-3 and worst[1] < 1e-6, worst
@@ -139,5 +144,6 @@ def quick():
 if __name__ == "__main__":
     slow(True)
     slow(False)
-    quick()
+    quick(False)
+    quick(True)
     print("换仓、反手、止损、回撤停机检查通过")

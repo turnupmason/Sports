@@ -1,16 +1,17 @@
 // 规则和 ea.py、fast.py 一致，净仓位合并下单：
-// HoldOnly=true   只做多股指和黄金，按波动控制仓位（默认）
-// HoldOnly=false  三合一：外汇快线（5 分钟线，树模型和深度学习平均）、外汇利差、做多股指和黄金，各占三分之一风险
+// 默认是美国版：只做外汇快线，2 倍仓位。Symbols 和 CarryPairs 都留空
+// HoldOnly=true   只做多股指和黄金，按波动控制仓位
+// HoldOnly=false  填了 Symbols 和 CarryPairs 就是三合一：外汇快线（5 分钟线，树模型和深度学习平均）、外汇利差、做多股指和黄金，各占三分之一风险
 // 没有马丁、网格和亏损加仓。默认只在模拟账户运行。
 #include <Trade/Trade.mqh>
 #include "Model.mqh"
 
-input bool   HoldOnly    = true;
-input string Symbols     = "US100,JP225,XAUUSD"; // 做多的股指和黄金，按平台的实际名称改，没有就留空
-input string CarryPairs  = "EURUSD,GBPUSD,AUDUSD,NZDUSD,USDJPY,USDCHF,USDCAD,USDNOK,USDSEK,USDMXN,USDZAR"; // 三合一用，删掉平台没有的
+input bool   HoldOnly    = false;
+input string Symbols     = "";     // 做多的股指和黄金，比如 US100,JP225,XAUUSD。美国平台没有，留空
+input string CarryPairs  = "";     // 三合一才填：EURUSD,GBPUSD,AUDUSD,NZDUSD,USDJPY,USDCHF,USDCAD,USDNOK,USDSEK,USDMXN,USDZAR
 input string Suffix      = "";     // 外汇品种名的后缀，比如 .a
 input double FeePerSide  = 0.00003;// 每边佣金加滑点，占名义本金
-input double TargetVol   = 0.10;   // 目标年波动
+input double TargetVol   = 0.20;   // 仓位大小。只做快线时 0.10 是 1 倍仓位，0.20 是 2 倍；三合一用 0.10
 input double MaxGross    = 6.0;    // 慢线总敞口上限，本金倍数
 input double MaxDrawdown = 0.15;   // 从最高净值回撤到这里就全平并停机
 input double StopSigmas  = 10.0;   // 每笔灾难止损，距离为日波动的倍数
