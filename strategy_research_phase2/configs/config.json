@@ -1,0 +1,8 @@
+{
+ "frozen_before_any_experiment": "2026-12-23",
+ "seed": 20261224,
+ "initial_capital": 10000,
+ "period": ["2016-02-01", "2026-12-22"],
+ "costs": {"bp": {"QQQ": 1.0, "TQQQ": 1.0, "QQQM": 1.0, "SGOV": 1.0}, "sell_fee": 0.00003, "loan_rate": 0.0675, "tax_rate": 0.2975},
+ "note": "滑点按每边、每一美元真实成交金额计。1bp 是基准假设，真实价差另测。"
+}
