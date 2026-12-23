@@ -163,6 +163,37 @@ class Test(unittest.TestCase):
         np.testing.assert_array_equal(got, want[20:, 29::30])
         self.assertEqual(set(np.unique(got)), {-1, 0, 1})
 
+    def test_daybot_vote_matches_chart(self):
+        """自动交易的波段仓位和回测（chart.py）逐日一致。"""
+        import chart
+        import daybot
+        c = pd.Series(100 * np.exp(np.cumsum(np.random.default_rng(3).normal(0.0003, 0.013, 900))))
+        s = chart.signals(c)
+        want = sum(s[k] for k in chart.CHOSEN) / 4
+        for i in range(300, 900, 7):
+            self.assertEqual(daybot.vote(list(c[:i + 1])), want[i])
+
+    def test_daybot_rebalances_only_big_gaps(self):
+        import daybot
+        sent, now = [], {"qty": 100}
+
+        def call(method, url, body=None):
+            if url.endswith("/positions"):
+                return [{"symbol": "QQQM", "qty": str(now["qty"])}, {"symbol": "SPY", "qty": "5"}]
+            if "snapshot" in url:
+                return {"latestTrade": {"p": 100.0}}
+            sent.append((body["side"], body["symbol"], body["qty"]))
+            now["qty"] += int(body["qty"]) * (1 if body["side"] == "buy" else -1)
+
+        old, daybot.call = daybot.call, call
+        try:
+            daybot.rebalance(0.25, 41000)  # 该 102 股，差 2 股，不动
+            daybot.rebalance(0.75, 40000)
+            daybot.rebalance(0, 40000)
+        finally:
+            daybot.call = old
+        self.assertEqual(sent, [("buy", "QQQM", "200"), ("sell", "QQQM", "300")])
+
     def test_daybot_flips_through_flat(self):
         import daybot
         log, state = [], {"qty": 10}

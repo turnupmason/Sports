@@ -1,6 +1,8 @@
-"""QQQ 日内自动交易，在 Alpaca 模拟盘跑。规则和 day.py 的“噪音区突破 30分”一样，只用 Python 自带的库，Mac 上能直接跑。
-10:00 到 15:30 每半小时看一次：价格高出噪音区和均价线就做多，低于就做空，否则空仓；15:59 全平。
-仓位让一天波动约 2%，最多 2 倍本金。只动 QQQ，账户里别的不碰。
+"""两套策略一起跑的自动交易，在 Alpaca 模拟盘。只用 Python 自带的库，Mac 上能直接跑。
+【日内 QQQ】规则和 day.py 的“噪音区突破 30分”一样。10:00 到 15:30 每半小时看一次：价格高出噪音区和均价线就做多，低于就做空，否则空仓；15:59 全平。
+仓位让一天波动约 2%，最多 2 倍本金。
+【波段 QQQM】规则和 chart.py 的“过线四条平均”一样：RSI2 超跌、连跌 3 天、MACD 上零轴、站上 50 日线，每条占本金四分之一，15:51 调一次，能过夜。
+两套用同一个指数的两只基金，账不会混。账户里别的不碰。
 python3 daybot.py         跑完今天（中途断了重开就行，仓位以账户里的为准）
 python3 daybot.py look    只看现在的判断，不下单"""
 import json
@@ -17,6 +19,7 @@ BROKER = "https://paper-api.alpaca.markets/v2"  # 只有模拟盘。上真钱是
 DATA = "https://data.alpaca.markets/v2/stocks/bars"
 KEYS = Path(__file__).parent / "cache" / "alpaca.curl"
 SYMBOL, LOOK, RISK, CAP = "QQQ", 14, 0.02, 2.0
+SWING = "QQQM"
 NY = ZoneInfo("America/New_York")
 
 
@@ -72,14 +75,53 @@ def leverage(past):
     return min(RISK / statistics.stdev(b / a - 1 for a, b in zip(last, last[1:])), CAP)
 
 
-def held():
-    return next((int(float(p["qty"])) for p in call("GET", f"{BROKER}/positions") if p["symbol"] == SYMBOL), 0)
+def vote(c):
+    """波段仓位占本金几成：四条规则里几条看多。c：每天收盘价，最后一个是现在的价。"""
+    fast = slow = c[0]
+    up = down = 0.0
+    dip = drop = False
+    for i in range(1, len(c)):
+        d = c[i] - c[i - 1]
+        fast, slow = fast + (c[i] - fast) * 2 / 13, slow + (c[i] - slow) * 2 / 27
+        up, down = (up + max(d, 0)) / 2, (down + max(-d, 0)) / 2
+        if i < 5:
+            continue
+        dip = 100 * up < 10 * (up + down) or (dip and c[i] <= statistics.fmean(c[i - 4:i + 1]))
+        drop = c[i] < c[i - 1] < c[i - 2] < c[i - 3] or (drop and d <= 0)
+    return (dip + drop + (fast > slow) + (c[-1] > statistics.fmean(c[-50:]))) / 4
 
 
-def settle(want):
+def closes(now):
+    """QQQ 过去三年每天的收盘价，不含今天。"""
+    q = {"symbols": SYMBOL, "timeframe": "1Day", "start": str(now.date() - timedelta(days=1100)), "end": str(now.date() - timedelta(days=1)), "adjustment": "split", "limit": 10000, "feed": "sip"}
+    out, token = [], None
+    while True:
+        page = call("GET", f"{DATA}?{urlencode(q | ({'page_token': token} if token else {}))}")
+        out += [b["c"] for b in page["bars"][SYMBOL]]
+        token = page.get("next_page_token")
+        if not token:
+            return out
+
+
+def rebalance(share, equity):
+    """把 QQQM 调到本金的 share 倍；差不到一成就不动。"""
+    price = call("GET", f"{DATA.removesuffix('bars')}{SWING}/snapshot?feed=iex")["latestTrade"]["p"]
+    gap = int(equity * share / price) - held(SWING)
+    if abs(gap) * price > 0.1 * equity:
+        want = held(SWING) + gap
+        call("POST", f"{BROKER}/orders", {"symbol": SWING, "qty": str(abs(gap)), "side": "buy" if gap > 0 else "sell", "type": "market", "time_in_force": "day"})
+        settle(want, SWING)
+        print(f"{datetime.now(NY):%H:%M:%S} 波段调到 {want} 股", flush=True)
+
+
+def held(symbol=SYMBOL):
+    return next((int(float(p["qty"])) for p in call("GET", f"{BROKER}/positions") if p["symbol"] == symbol), 0)
+
+
+def settle(want, symbol=SYMBOL):
     """等到仓位变成 want。"""
     for _ in range(30):
-        if held() == want:
+        if held(symbol) == want:
             return
         time.sleep(1)
     raise RuntimeError(f"30 秒还没成交到 {want} 股")
@@ -121,8 +163,10 @@ def main(look):
     if look:
         day = today_bars(open_, now)
         m = min(int((now - open_).total_seconds() // 60) - 1, 389)
-        return print("还没开盘" if m < 0 or 0 not in day else f"现在的判断：{decide(day, past, m)}，持仓 {held()} 股")
-    for m in list(range(29, 360, 30)) + [388]:  # 第 m 分钟走完就看；388 走完是 15:59，全平
+        if m < 0 or 0 not in day:
+            return print(f"还没开盘。昨天收盘时波段该拿 {vote(closes(now)):.0%}，现在 {held(SWING)} 股")
+        return print(f"日内判断 {decide(day, past, m)}，持仓 {held()} 股；波段该拿 {vote(closes(now) + [close_at(day, m)]):.0%}，现在 {held(SWING)} 股")
+    for m in list(range(29, 360, 30)) + [380, 388]:  # 第 m 分钟走完就看；380 调波段；388 走完是 15:59，日内的全平
         at = open_ + timedelta(minutes=m + 1, seconds=3)
         wait = (at - datetime.now(NY)).total_seconds()
         if wait < -60:
@@ -133,6 +177,11 @@ def main(look):
                 move(0, 0)
                 continue
             day = today_bars(open_, datetime.now(NY))
+            if m == 380:
+                share = vote(closes(now) + [close_at(day, m)])
+                print(f"{at:%H:%M} 波段该拿 {share:.0%}", flush=True)
+                rebalance(share, float(call("GET", f"{BROKER}/account")["equity"]))
+                continue
             way = decide(day, past, m)
             print(f"{at:%H:%M} 价 {close_at(day, m)} 判断 {way}", flush=True)
             equity = float(call("GET", f"{BROKER}/account")["equity"])
@@ -142,7 +191,7 @@ def main(look):
             if m == 388:
                 time.sleep(5)
                 move(0, 0)
-    print(f"收工，账户 {float(call('GET', f'{BROKER}/account')['equity']):,.0f} 美元，QQQ 剩 {held()} 股", flush=True)
+    print(f"收工，账户 {float(call('GET', f'{BROKER}/account')['equity']):,.0f} 美元，QQQ 剩 {held()} 股，QQQM {held(SWING)} 股", flush=True)
 
 
 if __name__ == "__main__":
