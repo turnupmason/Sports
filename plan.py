@@ -1,4 +1,4 @@
-"""多少本金大概赚多少：波段 1.5 倍，整股取整、借款 6.75%、闲钱没利息、大单冲击、弗州加联邦 24% 税都算进去。python plan.py"""
+"""多少本金大概赚多少：波段 1.5 倍、两套合计最多 1.9 倍，整股取整、借款 6.75%、闲钱没利息、大单冲击、弗州加联邦 24% 税都算进去。python plan.py"""
 import numpy as np
 import pandas as pd
 
@@ -21,9 +21,10 @@ if __name__ == "__main__":
     volume, vol = np.median((d.c * d.v).sum(1)[recent]), .0125
     rows = {}
     for money in (2_000, 3_000, 5_000, 10_000, 25_000, 50_000, 100_000, 500_000, 1_000_000):
-        a = np.floor(money * size / QQQ) * QQQ / money / size.replace(0, np.nan)
+        fit = np.minimum(size, (1.9 - 1.5 * pos).clip(lower=0))  # 两套合计最多 1.9 倍
+        a = np.floor(money * fit / QQQ) * QQQ / money / size.replace(0, np.nan)
         w = np.floor(money * 1.5 * pos / QQQM) * QQQM / money
-        hit = vol * 1e4 * (money * size / volume) ** .5  # 平方根冲击公式，偏保守
+        hit = vol * 1e4 * (money * fit / volume) ** .5  # 平方根冲击公式，偏保守
         debt = np.maximum(w - 1, 0)
         rate = np.maximum(.0675 / 252 - z.现金, 0)
         swing = (w / pos.replace(0, np.nan)).fillna(0) * z.波段 + np.minimum(w, 1) * z.现金 - debt * rate
