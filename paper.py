@@ -17,6 +17,7 @@ import deep
 import ea
 import fast
 import fx
+import limit
 import minute
 import portfolio
 
@@ -102,7 +103,7 @@ def frozen():
 
 
 def account(start):
-    """每日盈亏（占本金）：快线、慢线、旧快线、合计，以及快线趟数和慢线最新仓位。"""
+    """每日盈亏（占本金）：快线（tastyfx 点差）、低成本（FXCM 原始点差的快线）、慢线、旧快线、合计，以及快线趟数和慢线最新仓位。"""
     raw, (tree, net), info, p = quotes(start), frozen(), [], []
     for _, x, i in fast.features(raw):
         ok = x.notna().all(axis=1).to_numpy() & (i.day >= start).to_numpy()
@@ -112,12 +113,14 @@ def account(start):
     info, p = pd.concat(info), np.concatenate(p)
     if len(info) == 0:
         sys.exit("新数据还没发布")
-    # 旧快线只有树模型，作对照
-    (quick, trips), (plain, _) = ((n.sum(axis=1), t) for n, _, t in (fast.book(info, dict.fromkeys(fast.AHEAD, z), scale=ea.FAST_DAY, cap=ea.FAST_CAP) for z in (p.mean(axis=1), p[:, 0])))
+    size = {"scale": ea.FAST_DAY, "cap": ea.FAST_CAP}
+    both, old = (dict.fromkeys(fast.AHEAD, z) for z in (p.mean(axis=1), p[:, 0]))
+    runs = [fast.book(limit.tasty(info), both, slip=limit.SLIP, **size), fast.book(info, both, **size), fast.book(info, old, **size)]  # 旧快线只有树模型
+    (quick, cheap, plain), trips = (n.sum(axis=1) for n, _, _ in runs), runs[0][2]
     metal = gold(start)
     fx.CACHE = fx.CACHE / f"fred_{pd.Timestamp.now():%Y%m%d}"  # FRED 每天重新下载
     slow, held = ea.backtest(fx.SWAP_MARKUP, portfolio.INDEX_MARKUP, gold=metal)
-    d = pd.DataFrame({"快线": quick, "慢线": slow.loc[start:], "旧快线": plain})
+    d = pd.DataFrame({"快线": quick, "低成本": cheap, "慢线": slow.loc[start:], "旧快线": plain})
     # 数据都公布了的日子才记，不然缺的价格会被当成没涨没跌
     known = min(x.index[-1] for x in (quick, held, fx.fred("DEXUSEU").dropna(), fx.fred("NASDAQCOM").dropna()))
     return d.loc[:known].fillna(0).assign(合计=lambda y: SIZE * y.快线), trips, held.iloc[-1]
@@ -134,6 +137,6 @@ if __name__ == "__main__":
         sys.exit("新数据还没发布")
     level = (1 + days.合计).cumprod()
     print(f"{days.index[0].date()} 到 {days.index[-1].date()}，{len(days)} 天，快线 {trips:.0f} 趟")
-    print(f"累计 {level.iloc[-1] - 1:+.2%}（1 倍仓位的对照：快线 {days.快线.sum():+.2%}，旧快线 {days.旧快线.sum():+.2%}，利差和股指黄金 {days.慢线.sum():+.2%}），最大回撤 {(level / level.cummax().clip(lower=1) - 1).min():.2%}，15% 停机 {ea.halts(days.合计)}")
+    print(f"累计 {level.iloc[-1] - 1:+.2%}（1 倍仓位的对照：快线 {days.快线.sum():+.2%}，换成低成本 {days.低成本.sum():+.2%}，旧快线 {days.旧快线.sum():+.2%}，利差和股指黄金 {days.慢线.sum():+.2%}），最大回撤 {(level / level.cummax().clip(lower=1) - 1).min():.2%}，15% 停机 {ea.halts(days.合计)}")
     print("每周 %", (100 * days.合计.resample("W-FRI").sum()).round(2).rename(lambda t: str(t.date())).to_dict())
     print("慢线最新仓位（占本金）", held.round(2).to_dict())
