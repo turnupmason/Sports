@@ -24,6 +24,16 @@ NY = ZoneInfo("America/New_York")
 
 
 def call(method, url, body=None):
+    """查询类失败自动再试两次；下单不自动重发，免得下成两单，下次按账户实际仓位补。"""
+    for wait in (2, 4) if method == "GET" else ():
+        try:
+            return send(method, url, body)
+        except (RuntimeError, subprocess.CalledProcessError):
+            time.sleep(wait)
+    return send(method, url, body)
+
+
+def send(method, url, body=None):
     cmd = ["curl", "-sS", "-m", "40", "-X", method, "-w", "\n%{http_code}", url]
     if KEYS.exists():
         cmd += ["-K", str(KEYS)]
@@ -140,6 +150,18 @@ def move(way, shares):
     print(f"{datetime.now(NY):%H:%M:%S} {'做多' if way > 0 else '做空' if way < 0 else '平仓'} {shares if way else ''}", flush=True)
 
 
+def flat():
+    """日内仓位必须平掉，失败就每 5 秒再来，最多试到收盘。"""
+    for left in range(9, -1, -1):
+        try:
+            return move(0, 0)
+        except Exception as e:
+            print(f"{datetime.now(NY):%H:%M:%S} 平仓出错：{e}", flush=True)
+            if not left:
+                sys.exit("！！QQQ 没平掉，要人工去 Alpaca 平")
+            time.sleep(5)
+
+
 def today_bars(open_, now):
     """免费行情：15 分钟以前用全市场的，最近 15 分钟只有 IEX 交易所的。"""
     old = now - timedelta(minutes=16)
@@ -166,17 +188,22 @@ def main(look):
         if m < 0 or 0 not in day:
             return print(f"还没开盘。昨天收盘时波段该拿 {vote(closes(now)):.0%}，现在 {held(SWING)} 股")
         return print(f"日内判断 {decide(day, past, m)}，持仓 {held()} 股；波段该拿 {vote(closes(now) + [close_at(day, m)]):.0%}，现在 {held(SWING)} 股")
+    if now < open_ + timedelta(minutes=29) and held():  # 日内的不该过夜，有就是昨天漏平的
+        time.sleep(max((open_ + timedelta(seconds=5) - now).total_seconds(), 0))
+        flat()
     for m in list(range(29, 360, 30)) + [380, 388]:  # 第 m 分钟走完就看；380 调波段；388 走完是 15:59，日内的全平
         at = open_ + timedelta(minutes=m + 1, seconds=3)
         wait = (at - datetime.now(NY)).total_seconds()
         if wait < -60:
             continue
         time.sleep(max(wait, 0))
+        if m == 388:
+            flat()
+            continue
         try:
-            if m == 388:
-                move(0, 0)
-                continue
             day = today_bars(open_, datetime.now(NY))
+            if 0 not in day or max(day) < m - 5:
+                raise RuntimeError(f"行情只到第 {max(day, default=None)} 分钟，太旧，这次不动")
             if m == 380:
                 share = vote(closes(now) + [close_at(day, m)])
                 print(f"{at:%H:%M} 波段该拿 {share:.0%}", flush=True)
@@ -186,11 +213,8 @@ def main(look):
             print(f"{at:%H:%M} 价 {close_at(day, m)} 判断 {way}", flush=True)
             equity = float(call("GET", f"{BROKER}/account")["equity"])
             move(way, int(equity * size / close_at(day, m)))
-        except Exception as e:  # 这次没做成，下个半点再来；15:59 的平仓不能漏
+        except Exception as e:  # 这次没做成，下个半点按账户实际仓位再来
             print(f"{datetime.now(NY):%H:%M:%S} 出错：{e}", flush=True)
-            if m == 388:
-                time.sleep(5)
-                move(0, 0)
     print(f"收工，账户 {float(call('GET', f'{BROKER}/account')['equity']):,.0f} 美元，QQQ 剩 {held()} 股，QQQM {held(SWING)} 股", flush=True)
 
 

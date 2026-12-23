@@ -213,6 +213,69 @@ class Test(unittest.TestCase):
             daybot.call = old
         self.assertEqual(log, [("DELETE", "QQQ", None), ("POST", "orders", "sell"), ("DELETE", "QQQ", None)])
 
+    def test_daybot_whole_day_with_failures(self):
+        """假时钟、假券商跑完一整天：开盘有昨天漏平的、中途下单失败、收盘平仓先失败两次，最后必须空仓，每次成交后的方向和 decide 一致。"""
+        import daybot
+        from datetime import datetime, timedelta
+        real, n, rng = datetime, 30, np.random.default_rng(4)
+        days = [t.date() for t in pd.bdate_range("2026-03-16", periods=n)]
+        step = rng.normal(0, 0.0008, (n, 390))
+        step[-1, 200:] += 0.0003  # 下午单边涨，收盘前一定有仓位
+        c = 100 * np.exp(np.cumsum(step.ravel())).reshape(n, 390)
+        o = np.r_[100.0, c.ravel()[:-1]].reshape(n, 390)
+        book = {d: {m: (o[i, m], max(o[i, m], c[i, m]), min(o[i, m], c[i, m]), c[i, m], 100.0) for m in range(390)} for i, d in enumerate(days)}
+        clock, qty, log, broken = {"t": real(*days[-1].timetuple()[:3], 9, 24, tzinfo=daybot.NY)}, {"QQQ": 5, "QQQM": 0}, [], {"buy": 1, "close": 0}
+
+        class Now(real):
+            @classmethod
+            def now(cls, tz=None):
+                return clock["t"]
+
+        def bars(start, end, feed):
+            return {d: {m: b for m, b in x.items() if real(*d.timetuple()[:3], 9, 30, tzinfo=daybot.NY) + timedelta(minutes=m + 1) <= end} for d, x in book.items() if d >= start.date()}
+
+        def send(method, url, body=None):
+            if "calendar" in url:
+                return [{"date": str(d), "close": "16:00"} for d in days]
+            if url.endswith("/account"):
+                return {"equity": "10000"}
+            if url.endswith("/positions"):
+                return [{"symbol": k, "qty": str(v)} for k, v in qty.items() if v]
+            if "snapshot" in url:
+                return {"latestTrade": {"p": 50.0}}
+            minute = (clock["t"].hour - 9) * 60 + clock["t"].minute - 30
+            if method == "DELETE":
+                if minute >= 389 and broken["close"] < 2:
+                    broken["close"] += 1
+                    raise RuntimeError("断网")
+                qty["QQQ"] = 0
+            else:
+                if broken["buy"] and body["symbol"] == "QQQ":
+                    broken["buy"] -= 1
+                    raise RuntimeError("断网")
+                qty[body["symbol"]] += int(body["qty"]) * (1 if body["side"] == "buy" else -1)
+            if body is None or body["symbol"] == "QQQ":
+                log.append((minute, np.sign(qty["QQQ"])))
+
+        fake = {"send": send, "bars": bars, "closes": lambda now: list(c[:-1, -1]) * 3, "datetime": Now}
+        old, sleep = {k: getattr(daybot, k) for k in fake}, daybot.time.sleep
+        for k, v in fake.items():
+            setattr(daybot, k, v)
+        daybot.time.sleep = lambda s: clock.update(t=clock["t"] + timedelta(seconds=s))
+        try:
+            daybot.main(False)
+        finally:
+            daybot.time.sleep = sleep
+            for k, v in old.items():
+                setattr(daybot, k, v)
+        self.assertEqual(log[0], (0, 0))
+        self.assertEqual((qty["QQQ"], broken), (0, {"buy": 0, "close": 2}))
+        past = [book[d] for d in days[:-1]]
+        for minute, way in log[1:-1]:
+            if way:
+                self.assertEqual(way, daybot.decide(book[days[-1]], past, minute - 1))
+        self.assertGreater(sum(way != 0 for _, way in log), 0)
+
 
 if __name__ == "__main__":
     unittest.main()
