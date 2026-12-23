@@ -49,7 +49,7 @@ def profit(legs, price, strike, s0, s1, cents=0.02, part=0.01):
 
 
 def stats(x, base, lags, per):
-    """x、base：每期盈亏和同期 QQQ 涨跌。α 是扣掉跟着大盘涨跌的部分，t 按重叠期数修正。"""
+    """x、base：每期盈亏和同期 QQQ 涨跌。per 是一年能不重叠地做几期。α 是扣掉跟着大盘涨跌的部分，t 按重叠期数修正。"""
     ok = x.notna() & base.notna()
     x, base = x[ok], base[ok]
     if len(x) < 15:
@@ -59,7 +59,7 @@ def stats(x, base, lags, per):
     e = (x - x.mean() - beta * (base - base.mean())).to_numpy()
     var = e @ e + 2 * sum((1 - k / (lags + 1)) * e[k:] @ e[:-k] for k in range(1, lags + 1))
     fall = (x.cumsum().cummax() - x.cumsum()).max()
-    return {"期数": len(x), "年化": x.mean() * per, "夏普": x.mean() / x.std() * per ** .5, "β": beta, "α年化": alpha * per, "αt": alpha * len(x) / var ** .5, "最惨一期": x.min(), "回撤": fall, "胜率": (x > 0).mean()}
+    return {"期数": len(x), "年化": x.mean() * per, "夏普": x.mean() / x.std() * per ** .5, "β": beta, "α年化": alpha * per, "αt": alpha * len(x) / var ** .5, "最惨一期": x.min(), "回撤": fall / (lags + 1), "胜率": (x > 0).mean()}
 
 
 def spot():
@@ -143,7 +143,7 @@ def zero(cents=0.02):
 
 
 def table(out, base, part):
-    rows = {f"{k[0]} {k[1]}天" if isinstance(k, tuple) else k: stats(part(x), part(base[k[1]] if isinstance(k, tuple) else base), {7: 0, 28: 3, 84: 11}[k[1]] if isinstance(k, tuple) else 0, 52 if isinstance(k, tuple) else 252) for k, x in out.items()}
+    rows = {f"{k[0]} {k[1]}天" if isinstance(k, tuple) else k: stats(part(x), part(base[k[1]] if isinstance(k, tuple) else base), {7: 0, 28: 3, 84: 11}[k[1]] if isinstance(k, tuple) else 0, 365 / k[1] if isinstance(k, tuple) else 252) for k, x in out.items()}
     return pd.DataFrame(rows).T.sort_values("αt", ascending=False).round(3)
 
 
