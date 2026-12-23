@@ -1,6 +1,6 @@
 """在用的两套规则一个字不改，搬到别的基金上，看哪些能加进综合策略。
 python extend.py swing            波段四条，2016–2021
-python extend.py day              日内噪音区，2016–2021，成本每边 = 2 倍真实半个价差（下面 HALF，按报价量的，至少 1bp）
+python extend.py day              日内噪音区，2016–2021，先跑 eachday.py
 两个都可加 --final 看 2022 年以后，只开过关的，只应该看一次"""
 import sys
 
@@ -9,13 +9,11 @@ import pandas as pd
 
 import chart
 import combo
-import day
 import fx
 from options import series, stats
 
 LATE = "--final" in sys.argv
 SPAN = ("2022-01-01", "2027-01-01") if LATE else ("2016-02-01", "2022-01-01")
-HALF = {}  # bp
 
 
 def swing():
@@ -30,15 +28,9 @@ def swing():
 
 
 def intraday():
-    out = {}
-    for f in sorted((fx.CACHE / "us").glob("*.pkl")):
-        if f.stem not in HALF:
-            continue
-        d = day.Day(f.stem, "2016-01-04", "2027-01-01")
-        size = np.nan_to_num(np.minimum(0.02 / d.vol, 2.0))[:, None]
-        want = day.rules(d)["噪音区突破 30分"] * size
-        out[f.stem] = (d.result(want, max(2 * HALF[f.stem], 1) * 1e-4)[0], pd.Series(d.c[:, -1] / d.o[:, 0] - 1, d.days))
-    return out
+    """直接用 eachday.py 算好的表，成本同那边。"""
+    t = {s: x for s, x in pd.read_pickle(fx.CACHE / "us" / "eachday.pkl").items() if x is not None}
+    return {s: (x["噪音区突破 30分"], x["噪音区突破 30分"]) for s, x in t.items()}
 
 
 if __name__ == "__main__":

@@ -4,6 +4,7 @@ python eachday.py           2019–2021
 python eachday.py --final   2022 年以后，只应该看一次"""
 import json
 import sys
+from multiprocessing import Pool
 
 import numpy as np
 import pandas as pd
@@ -24,9 +25,11 @@ def table(s, half):
     if s in STOCKS:
         months = pd.read_parquet(FOLDER / "big.parquet").query("s == @s").m
         need = sorted({str(pd.Period(m) + i) for m in months for i in (-1, 0)})
-        pd.concat([x for m in need if (f := FOLDER / "big" / f"{s}_{m}.pkl").exists() and len(x := pd.read_pickle(f))]).to_pickle(FOLDER / "_one.pkl")
-        keep, s = set(months), "_one"
+        pd.concat([x for m in need if (f := FOLDER / "big" / f"{s}_{m}.pkl").exists() and len(x := pd.read_pickle(f))]).to_pickle(FOLDER / f"_one_{s}.pkl")
+        keep, s = set(months), f"_one_{s}"
     d = day.Day(s, "2016-01-04", "2027-01-01")
+    if len(d.days) < 700:  # 太冷清，很多分钟没成交
+        return None
     size = np.nan_to_num(np.minimum(0.02 / d.vol, 2.0))
     if keep is not None:
         size = size * np.isin(d.days.to_period("M").astype(str), list(keep)) * np.r_[False, (np.diff(d.days) / np.timedelta64(1, "D")) < 10]
@@ -38,8 +41,13 @@ if __name__ == "__main__":
     late = "--final" in sys.argv
     years = range(2022, 2027) if late else range(2019, 2022)
     legs, chosen = {}, {}
-    for s in FUNDS + STOCKS:
-        t = table(s, half[s])
+    names = FUNDS + STOCKS
+    if not (FOLDER / "eachday.pkl").exists():
+        with Pool(4) as p:
+            pd.to_pickle(dict(zip(names, p.starmap(table, [(s, half[s]) for s in names], chunksize=1))), FOLDER / "eachday.pkl")
+    for s, t in pd.read_pickle(FOLDER / "eachday.pkl").items():
+        if t is None:
+            continue
         parts = []
         for y in years:
             old, new = t[t.index.year < y], t[t.index.year == y]

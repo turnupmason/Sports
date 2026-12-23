@@ -40,7 +40,7 @@ def early(c, o, h, l, v, start, end):
     up, dn = np.maximum(base * (1 + noise), vwap), np.minimum(base * (1 - noise), vwap)
     at = (np.arange(960) % 30 == 29) & (np.arange(960) >= start - 1) & (np.arange(960) < end - 1)
     state = np.where(C > up, 1.0, np.where(C < dn, -1.0, 0.0))
-    want = pd.DataFrame(np.where(at, state, np.nan)).ffill(axis=1).fillna(0).to_numpy()
+    want = pd.DataFrame(np.where(at, state, np.nan)).ffill(axis=1).fillna(0).to_numpy().copy()
     want[:, end - 1:] = 0
     vol = c[719].pct_change().rolling(14).std().shift().to_numpy()
     want = want * np.nan_to_num(np.minimum(.02 / vol, 2))[:, None]
