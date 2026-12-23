@@ -16,6 +16,8 @@ MT5 自动交易，只该先跑模拟盘：
 
 同一个账户只能有一处在跑：Mac 上装好就要停掉云端那份，否则会下成两份。
 
+现在跑的是 B+：看 QQQ 信号，日内买卖 TQQQ，波段拿 QQQM，闲钱放 SGOV。三个阶段的研究报告在 `strategy_validation/`、`strategy_research_phase2/`、`strategy_research_phase3/`，最新结论先看 `strategy_research_phase3/Phase3_Executive_Summary_CN.md`。
+
 ## 成绩（扣点差、佣金、隔夜成本，夏普）
 
 | 策略 | 封存期 | 结果（及格线 0.5） |
