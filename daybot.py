@@ -3,7 +3,7 @@
 仓位让一天波动约 2%，最多 2 倍本金。
 【波段 QQQM】规则和 chart.py 的“过线四条平均”一样：RSI2 超跌、连跌 3 天、MACD 上零轴、站上 50 日线，四条全中拿满 1.5 倍本金，15:51 调一次，能过夜。
 两套用同一个指数的两只基金，账不会混。账户里别的不碰。
-【账】模拟余额比真要投的多得多，所以本金不看账户余额，从 START 美元起，只按自己下的单（编号 ea- 开头）算盈亏，再扣模拟盘不收的借款利息和卖出规费。
+【账】从 START 美元起，只按自己下的单（编号 ea- 开头）算盈亏，再扣模拟盘不收的借款利息和卖出规费。两套合计最多 1.9 倍本金（券商给 4 倍也不用满，回撤小得多）。
 python3 daybot.py         跑完今天（中途断了重开就行，仓位以账户里的为准）
 python3 daybot.py look    只看现在的判断，不下单"""
 import json
@@ -23,7 +23,6 @@ SYMBOL, LOOK, RISK, CAP = "QQQ", 14, 0.02, 2.0
 SWING, SWING_CAP = "QQQM", 1.5
 START, SINCE = 10_000, "2026-12-23"  # 模拟真钱账户的本金和起算日
 LOAN, SELL_FEE = 0.0675, 3e-5  # Alpaca 普通账户借款年利率；卖出规费往多里算
-DAY_LIMIT = 3.8  # 白天两套合计不超过本金几倍，券商上限是 4
 NY = ZoneInfo("America/New_York")
 
 
@@ -149,9 +148,16 @@ def order(symbol, qty):
     call("POST", f"{BROKER}/orders", {"symbol": symbol, "qty": str(abs(qty)), "side": "buy" if qty > 0 else "sell", "type": "market", "time_in_force": "day", "client_order_id": f"ea-{symbol}-{time.time_ns()}"})
 
 
+def room(money, other):
+    """除了 other 那只以外，还能买多少美元：最多 2 倍，券商给得少就按券商的，留 5% 余地。"""
+    n = held(other)
+    return max(min(float(call("GET", f"{BROKER}/account")["multiplier"]), 2) * 0.95 * money - (abs(n) * price_of(other) if n else 0), 0)
+
+
 def rebalance(share, equity):
     """把 QQQM 调到本金的 share 倍；差不到一成就不动。"""
     price = price_of(SWING)
+    share = min(share, room(equity, SYMBOL) / equity)
     gap = int(equity * share / price) - held(SWING)
     if abs(gap) * price > 0.1 * equity:
         want = held(SWING) + gap
@@ -227,6 +233,7 @@ def main(look):
     if now < open_ + timedelta(minutes=29) and held():  # 日内的不该过夜，有就是昨天漏平的
         time.sleep(max((open_ + timedelta(seconds=5) - now).total_seconds(), 0))
         flat()
+    share = None
     for m in list(range(29, 360, 30)) + [380, 388]:  # 第 m 分钟走完就看；380 调波段；388 走完是 15:59，日内的全平
         at = open_ + timedelta(minutes=m + 1, seconds=3)
         wait = (at - datetime.now(NY)).total_seconds()
@@ -235,6 +242,11 @@ def main(look):
         time.sleep(max(wait, 0))
         if m == 388:
             flat()
+            if share is not None:  # 日内占着额度时波段可能没买够，平完再补
+                try:
+                    rebalance(share, equity())
+                except Exception as e:
+                    print(f"{datetime.now(NY):%H:%M:%S} 波段没调成：{e}", flush=True)
             continue
         try:
             day = today_bars(open_, datetime.now(NY))
@@ -248,8 +260,7 @@ def main(look):
             way = decide(day, past, m)
             print(f"{at:%H:%M} 价 {close_at(day, m)} 判断 {way}", flush=True)
             money = equity()
-            room = DAY_LIMIT * money - abs(held(SWING)) * price_of(SWING)
-            move(way, int(max(min(money * size, room), 0) / close_at(day, m)))
+            move(way, int(min(money * size, room(money, SWING)) / close_at(day, m)))
         except Exception as e:  # 这次没做成，下个半点按账户实际仓位再来
             print(f"{datetime.now(NY):%H:%M:%S} 出错：{e}", flush=True)
     have = {k: held(k) for k in (SYMBOL, SWING)}

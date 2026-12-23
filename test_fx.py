@@ -178,6 +178,8 @@ class Test(unittest.TestCase):
         sent, now = [], {"qty": 100}
 
         def call(method, url, body=None):
+            if url.endswith("/account"):
+                return {"multiplier": "2"}
             if url.endswith("/positions"):
                 return [{"symbol": "QQQM", "qty": str(now["qty"])}, {"symbol": "SPY", "qty": "5"}]
             if "snapshot" in url:
@@ -240,6 +242,8 @@ class Test(unittest.TestCase):
                 return [{"date": str(d), "close": "16:00"} for d in days]
             if "/orders?" in url:
                 return orders
+            if url.endswith("/account"):
+                return {"multiplier": "2"}
             if url.endswith("/positions"):
                 return [{"symbol": k, "qty": str(v)} for k, v in qty.items() if v]
             if "snapshot" in url:
@@ -270,8 +274,10 @@ class Test(unittest.TestCase):
                 setattr(daybot, k, v)
         self.assertEqual(log[0], (0, 0))
         self.assertEqual((qty["QQQ"], broken), (0, {"buy": 0, "close": 2}))
-        for o in orders:  # 白天两套合计不超过 4 倍
-            self.assertLessEqual(int(o["qty"]) * 50, 10000 * 2.01)
+        have = {"QQQ": 0, "QQQM": 0}
+        for o in orders[1:]:  # 两套合计不超过券商给的 2 倍；第一单是平昨天漏的
+            have[o["symbol"]] += int(o["qty"]) * (1 if o["side"] == "buy" else -1)
+            self.assertLessEqual(sum(map(abs, have.values())) * 50, 10000 * 2)
         past = [book[d] for d in days[:-1]]
         for minute, way in log[1:-1]:
             if way:
