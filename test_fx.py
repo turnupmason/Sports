@@ -129,6 +129,23 @@ class Test(unittest.TestCase):
         self.assertAlmostEqual(have.iloc[-1, 0] / level.iloc[-1], 1 / 3, 4)
         self.assertAlmostEqual(level.iloc[-1], 350, delta=0.6)
 
+    def test_robot(self):
+        import robot
+        days = pd.bdate_range("2025-01-01", "2026-12-10")
+        d = pd.DataFrame(100.0, days, list(robot.NAMES))
+        for n, k in enumerate(("SMH", "XLU", "GDX", "KIE", "ITB")):
+            d.loc["2026-03-02":, k] = 150.0 + n
+        d.loc["2026-11-02":, "PBJ"] = 900.0  # 最近一个月的暴涨不算
+        d.loc["2026-12-01":, "PEJ"] = 900.0  # 没走完的月不算
+        want = robot.targets(robot.finished(d, pd.Timestamp("2026-12-11")))
+        self.assertAlmostEqual(sum(want.values()), 1)
+        self.assertEqual(set(want) - set(robot.FACTOR) - set(robot.SAFE), {"SMH", "XLU", "GDX", "KIE", "ITB"})
+        d["GLD"] = np.nan
+        self.assertRaises(RuntimeError, robot.targets, robot.finished(d, pd.Timestamp("2026-12-11")))
+        have = {"SPY": ("3.5", 2000.0), "IEF": ("20", 2050.0), "GLD": ("10", 3000.0)}
+        todo = robot.orders({"IEF": 0.2, "GLD": 0.2, "SMH": 0.06}, have, 10000)
+        self.assertEqual(todo, [("GLD", "sell", {"notional": "1000.00"}), ("SPY", "sell", {"qty": "3.5"}), ("SMH", "buy", {"notional": "600.00"})])
+
 
 if __name__ == "__main__":
     unittest.main()
