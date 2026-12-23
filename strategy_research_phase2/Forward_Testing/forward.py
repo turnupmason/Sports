@@ -550,26 +550,31 @@ def main(now=None):
         raws[str(d)] = raw
         mark(d, kind, "已记录", text)
     if raws:
-        W, lots, TB = World(raws), [], None
-        for a, kw in (("B", CFG["B"]["参数"]), ("C", None)):
-            try:
-                kw = candidate(W.desk) if a == "C" else kw
-                if kw is None or CFG[a]["冻结日"] > max(raws):
-                    continue
-                src = b"".join(f.read_bytes() for f in ([ev.HERE / "scripts/ev.py"] + ([CAND] if a == "C" else []))) + json.dumps(CFG[a]["参数"]).encode()
-                rows, trades, T = shadow(W, a, kw, hashlib.sha256(src).hexdigest()[:10])
-                TB = T if a == "B" else TB
-                put(f"daily_{a}", rows, "净值")
-                lots += trades
-            except Exception as e:  # 候选出错不能拖累 A、B
-                if a == "B":
-                    raise
-                alarm(max(raws), "候选出错", f"{type(e).__name__}: {str(e)[:150]}")
-        put("trades_model", lots)
-        rows, orders, info = paper(W)
-        put("orders_A", orders)
-        put("daily_A", rows, "净值")
-        put("reconcile", reconcile(W, info, TB))
+        try:
+            W, lots, TB = World(raws), [], None
+            for a, kw in (("B", CFG["B"]["参数"]), ("C", None)):
+                try:
+                    kw = candidate(W.desk) if a == "C" else kw
+                    if kw is None or CFG[a]["冻结日"] > max(raws):
+                        continue
+                    src = b"".join(f.read_bytes() for f in ([ev.HERE / "scripts/ev.py"] + ([CAND] if a == "C" else []))) + json.dumps(CFG[a]["参数"]).encode()
+                    rows, trades, T = shadow(W, a, kw, hashlib.sha256(src).hexdigest()[:10])
+                    TB = T if a == "B" else TB
+                    put(f"daily_{a}", rows, "净值")
+                    lots += trades
+                except Exception as e:  # 候选出错不能拖累 A、B
+                    if a == "B":
+                        raise
+                    alarm(max(raws), "候选出错", f"{type(e).__name__}: {str(e)[:150]}")
+            put("trades_model", lots)
+            rows, orders, info = paper(W)
+            put("orders_A", orders)
+            put("daily_A", rows, "净值")
+            put("reconcile", reconcile(W, info, TB))
+        except Exception as e:
+            alarm(max(raws), "计算出错", f"{type(e).__name__}: {str(e)[:200]}")
+            put("anomalies", ALARM)
+            raise
     # 最后才写“已记录”：断在前面，下次照样全部重算补齐
     keep = known[known.get("状态", pd.Series(dtype=str)) == "已记录"] if len(known) else known
     more = [m for m in marks if m["日期"] not in set(keep.日期)]

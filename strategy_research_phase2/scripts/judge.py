@@ -3,6 +3,7 @@ import fcntl
 
 import numpy as np
 import pandas as pd
+from scipy.stats import kurtosis, norm, skew
 
 import ev
 from ev import HERE, RAW, SEED, V1
@@ -94,3 +95,15 @@ def _fill(t):
                 g.at[j, c] = round(float(v), 4) if isinstance(v, (float, np.floating)) else v
         g.at[j, "状态"] = "已跑"
     g.to_csv(REG, index=False, encoding="utf-8-sig")
+
+
+def psr(x, sr0=0.0):
+    """真实夏普（日）大于 sr0 的把握，已算进偏度和厚尾。"""
+    s, T = x.mean() / x.std(ddof=1), len(x)
+    return norm.cdf((s - sr0) * (T - 1) ** .5 / np.sqrt(1 - skew(x) * s + (kurtosis(x, fisher=False) - 1) / 4 * s ** 2))
+
+
+def sr0(sd, N):
+    """试 N 次、各次夏普离散度 sd 时，纯靠运气的最高夏普。"""
+    e = .5772156649
+    return sd * ((1 - e) * norm.ppf(1 - 1 / N) + e * norm.ppf(1 - 1 / (N * np.e)))

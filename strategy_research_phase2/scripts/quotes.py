@@ -74,6 +74,12 @@ if __name__ == "__main__":
         t, y = summary()
         t.to_csv(ev.RAW / "s1_quotes.csv", encoding="utf-8-sig")
         y.to_csv(ev.RAW / "s1_quotes_tqqq_year.csv", encoding="utf-8-sig")
+        five = t.平均总成本bp.xs(5, level="秒").round(2).to_dict()  # 下单后 5 秒按对手价成交；QQQ 用第一阶段同样方法量的（约 300 个样本）
+        x = pd.read_csv(ev.ROOT / "strategy_validation/results/execution_failure/quote_delay.csv")
+        k = x[x.iloc[:, 0].astype(str).str.fullmatch(r"5(\.0)?|5 ?秒")].iloc[0]
+        five["QQQ"] = round(float(k[[c for c in x if "总成本" in c or "成本" in c][0]]), 2)
+        (ev.RAW / "s1_quotes_bp.json").write_text(json.dumps(five))
+        print(five)
         print(t.round(3).to_string(), "\n", y.round(3).to_string())
     else:
         take()

@@ -123,9 +123,9 @@ def rehearse(mp, tmp, a, b):
 
 
 # ---------- 演练 ----------
-@pytest.mark.parametrize("a,b", [("2026-12-15", "2026-12-22"), ("2026-11-23", "2026-12-04")])
+@pytest.mark.parametrize("a,b", [("2026-12-15", "2026-12-22"), ("2026-10-08", "2026-10-15"), ("2026-11-24", "2026-12-01")])
 def test_daily_equals_whole(monkeypatch, tmp_path, a, b):
-    """第二段含半天市（11-27）、感恩节、短债分红和波段。"""
+    """第二段有波段、借款利息；第三段有半天市（11-27）、感恩节、短债分红。"""
     x, _ = rehearse(monkeypatch, tmp_path, a, b)
     assert np.abs(x.逐日B - x.整段).max() < 1e-9
     assert np.abs(x["逐日A（假单）"] - x.整段).max() < 1e-4  # 规费按含滑点的成交价算，差千分之几分钱
@@ -176,6 +176,7 @@ def test_halt_day_is_recorded(world):
     go(world, DAYS[0])
     assert (day_row(DAYS[0]).分类, day_row(DAYS[0]).状态) == ("熔断或停牌", "已记录")
     assert len(F.read("daily_B")) == 1 and "熔断或停牌" in set(F.read("anomalies").类别)
+    assert F.read("reconcile").set_index("项目").结论["信号"] == "一致"
 
 
 def test_level3_halt_waits_one_night(world):
@@ -303,6 +304,24 @@ def test_mismatch_is_caught(world):
     assert {"别的单子", "没全成交", "日内没平", "对账不一致"} <= set(F.read("anomalies").类别)
     x = F.read("orders_A")
     assert len(x) == 2 and all(c in x for c in ("报价_买一", "模拟_成交价", "模型_理论成交价")) and set(x.提醒) == {F.WARN}
+
+
+def test_v1_day_then_v2(world):
+    """12-23 用的是 v1（日内买卖 QQQ 本身），第二个完整日换 v2。"""
+    F.CFG["A"]["冻结版本"] = {DAYS[0]: "daybot_v1.py", DAYS[1]: "daybot_v2.py"}
+    go(world, DAYS[2])
+    r = F.read("reconcile").set_index(["日期", "项目"])
+    assert {r.结论[d, "信号"] for d in DAYS[:3]} == {"一致"} and list(F.read("daily_A").版本) == ["daybot_v1.py"] + ["daybot_v2.py"] * 2
+    assert "；QQQ " in r.说明[DAYS[0], "订单"] and "TQQQ" not in r.说明[DAYS[0], "订单"] and "SGOV" in r.说明[DAYS[2], "订单"] and "SGOV" not in r.说明[DAYS[0], "订单"]  # v1 不买短债
+
+
+def test_crash_leaves_a_note(world, monkeypatch):
+    world.divs = [{"symbol": "QQQM", "ex_date": DAYS[0], "rate": 0}]
+    real = Fake.__call__
+    monkeypatch.setattr(Fake, "__call__", lambda self, url, tries=3: {"corporate_actions": {"forward_splits": world.divs}} if "corporate-actions" in url else real(self, url))
+    with pytest.raises(RuntimeError, match="拆股"):
+        go(world, DAYS[0])
+    assert "计算出错" in set(F.read("anomalies").类别) and len(F.read("days")) == 0
 
 
 def test_pending_windows(monkeypatch, tmp_path):

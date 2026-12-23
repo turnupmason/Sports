@@ -1,5 +1,5 @@
 """第二阶段统一入口。
-python3 run_phase2.py            全部重跑（约 5 分钟；前提：cache/ 里已有行情，没有就先 python3 scripts/fetch.py）
+python3 run_phase2.py            全部重跑（约 3 分钟；前提：cache/ 里已有行情，没有就先 python3 scripts/fetch.py）
 python3 run_phase2.py s5 report  只跑名字以这些开头的步骤
 只读历史行情，不连券商、不下单。"""
 import subprocess
@@ -20,7 +20,7 @@ STEPS = {
     "s2_concentration": ([PY, S + "s2_concentration.py"], ["data"]), "s3_cost": ([PY, S + "s3_cost.py"], ["exp3", "exp4"]), "s6_swing": ([PY, S + "s6_swing.py"], ["exp6", "exp7"]),
     "s11_overfit": ([PY, S + "s11_overfit.py"], ["exp3", "exp4", "exp5", "exp6", "exp7", "s5_regime", "s8_third", "s2_profit"]), "s12_compare": ([PY, S + "s12_compare.py"], ["s11_overfit", "s1_engine"]),
     "test_engine": ([PY, "-m", "pytest", "-q", "Tests/test_engine.py"], ["data"]), "test_risk": ([PY, "-m", "pytest", "-q", "Tests/test_risk.py"], []), "test_forward": ([PY, "-m", "pytest", "-q", "Tests/test_forward.py"], ["data"]),
-    "charts": ([PY, S + "charts.py"], ["s12_compare", "s3_cost", "s6_swing", "s4_intraday", "s8_mr_why", "s2_concentration"]), "export": ([PY, S + "export.py"], ["charts", "s1_replay"]), "report": ([PY, S + "report.py"], ["export"]),
+    "figs": ([PY, S + "figs.py"], ["s12_compare", "s3_cost", "s6_swing", "s4_intraday", "s8_mr_why", "s2_concentration"]), "export": ([PY, S + "export.py"], ["figs", "s1_replay"]), "report": ([PY, S + "report.py"], ["export"]),
 }
 want = [k for k in STEPS if not sys.argv[1:] or any(k.startswith(a) for a in sys.argv[1:])]
 state, lock, room = {k: threading.Event() for k in want}, threading.Lock(), threading.Semaphore(3)

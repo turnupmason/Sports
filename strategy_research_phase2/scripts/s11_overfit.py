@@ -3,11 +3,10 @@ from itertools import combinations
 
 import numpy as np
 import pandas as pd
-from scipy.stats import kurtosis, norm, skew
 
 import ev
 from ev import HERE, RAW
-from judge import REG, sharpe_diff
+from judge import REG, psr, sharpe_diff, sr0
 
 desk = ev.Desk()
 f = desk.rf[ev.START:ev.END]
@@ -59,16 +58,6 @@ print(pb.round(3).to_string())
 
 
 # 3. DSR、PSR
-def psr(x, sr0=0.0):
-    s, T = x.mean() / x.std(ddof=1), len(x)
-    return norm.cdf((s - sr0) * (T - 1) ** .5 / np.sqrt(1 - skew(x) * s + (kurtosis(x, fisher=False) - 1) / 4 * s ** 2))
-
-
-def sr0(sd, N):
-    e = .5772156649
-    return sd * ((1 - e) * norm.ppf(1 - 1 / N) + e * norm.ppf(1 - 1 / (N * np.e)))
-
-
 std = pd.read_csv(RAW / "s2_sets.csv", index_col=0).夏普
 std = std[~std.index.str[:2].isin(["01", "02", "03", "04"])]
 disp = {"整套组合的小改动（本阶段候选，和被评对象同类）": sr.std(ddof=1), "策略自己的各种拆法（阶段二 15 个组合，差别大得多）": std.std(ddof=1) / A, "单独做的新来源（阶段八 17 个）": pd.read_csv(RAW / "s8_third.csv", index_col=0).夏普.std(ddof=1) / A}

@@ -7,9 +7,8 @@ import pandas as pd
 import ev
 from ev import RAW, V1
 from exp import EXP, desk, s
-from judge import after_tax, boot, sharpe_diff
+from judge import after_tax, boot, psr, sharpe_diff, sr0
 from s1_engine import setups
-from s11_overfit import psr, sr0
 from s2_profit import QQQ, mix23
 
 f = desk.rf[ev.START:ev.END]
@@ -59,11 +58,11 @@ for k, x in r.items():
          "阿尔法": (y.mean() - beta * qq.mean()) * 252, "贝塔": beta, "CVaR95": -v[:int(len(v) * .05)].mean(), "换手": q.get("换手"), "成本年": q.get("成本年"), "最差滚动12月": (e / e.shift(252) - 1).min(), "最差滚动24月": (e / e.shift(504) - 1).min(),
          "最长恢复（交易日）": (e < e.cummax()).groupby((e >= e.cummax()).cumsum()).sum().max(), "2018年": (1 + x["2018"]).prod() - 1, "2022年": (1 + x["2022"]).prod() - 1, "夏普2016-20": y[h].mean() / y[h].std() * 252 ** .5, "夏普2021-26": y[~h].mean() / y[~h].std() * 252 ** .5,
          "2024-06以后年化": ev.stats(x[last])["年化"], "2024-06以后夏普": y[last].mean() / y[last].std() * 252 ** .5, "收益减半后年化": ev.stats(half)["年化"], "收益减半后夏普": (half - f).mean() / (half - f).std() * 252 ** .5,
-         "成本翻倍年化": ev.stats(r2[k])["年化"] if k in r2 else np.nan, "盘口实测成本年化": ev.stats(rr[k])["年化"] if k in rr else np.nan, "盘口实测成本夏普": ((rr[k] - f).mean() / (rr[k] - f).std() * 252 ** .5) if k in rr else np.nan,
+         "成本翻倍年化": ev.stats(r2[k])["年化"] if k in r2 else np.nan, "盘口实测成本年化": ev.stats(rr[k])["年化"] if k in rr else np.nan, "盘口实测成本回撤": ev.stats(rr[k])["回撤"] if k in rr else np.nan, "盘口实测成本税后": after_tax(rr[k], .2975) if k in rr else np.nan, "盘口实测成本2022年": (1 + rr[k]["2022"]).prod() - 1 if k in rr else np.nan, "盘口实测成本夏普": ((rr[k] - f).mean() / (rr[k] - f).std() * 252 ** .5) if k in rr else np.nan,
          "模拟5年回撤中位": np.median(d), "模拟5年回撤P95": np.quantile(d, .95), "模拟5年回撤P99": np.quantile(d, .99), "DSR（同类小改动离散度，试 1000 次）": psr(y.to_numpy(), sr0(disp, Ntry)), "DSR（阶段二宽离散度，试 1000 次）": psr(y.to_numpy(), sr0(wide, Ntry))}
     a = sharpe_diff(y, r["B+ 修正版"] - f)
     b = sharpe_diff(y, m23)
-    g |= {"对B+夏普差": a[0], "对B+差5%": a[2], "对B+差95%": a[3], "对B+单边p": a[1], "同风险胜过QQQ＋短债的把握": 1 - b[1]}
+    g |= {"对B+夏普差": a[0], "对B+差5%": a[2], "对B+差95%": a[3], "对B+单边p": a[1], "同风险胜过QQQ＋短债的把握": np.nan if note[k] == "对照" and k != "B+ 修正版" else 1 - b[1]}
     out[k] = g
 t = pd.DataFrame(out).T
 t["所在候选组 PBO"] = t.index.map({"省成本版 A2（三份同意才动）": pbo["只看换手优化（阶段三）"], "行情过滤版 R2（趋势效率低就停）": pbo["只看日内附加条件（阶段四、五）"], "风险优化版 Y3（高波动时波段减半）": pbo["只看波段与仓位（阶段六、七）"]})
@@ -101,3 +100,14 @@ for k in ("B+ 修正版", "省成本版 A2（三份同意才动）", "只有波�
 c = pd.DataFrame(rows).T
 c.to_csv(RAW / "s12_vs_same_risk_qqq.csv", encoding="utf-8-sig")
 print(c.round(3).to_string())
+
+# 震荡行情里谁最稳：昨收离 200 日线 3% 以内算震荡（和阶段六同一把尺）
+c_ = s.sw.c
+up = (c_ / c_.rolling(200).mean() - 1).shift().reindex(f.index)
+st = np.select([up > .03, up < -.03], ["牛市", "熊市"], "震荡")
+rows = {k: {f"{g} {n}": v for g in ("熊市", "震荡", "牛市") for y in [x[st == g] - f[st == g]] for n, v in (("年化算术%", y.mean() * 25200), ("夏普", y.mean() / y.std() * 252 ** .5), ("最差20天%", ((1 + x[st == g]).rolling(20).apply(np.prod, raw=True).min() - 1) * 100))} for k, x in r.items()}
+c = pd.DataFrame(rows).T
+c.attrs = {}
+c["震荡天数"] = (st == "震荡").sum()
+c.to_csv(RAW / "s12_states.csv", encoding="utf-8-sig")
+print(c.round(2).to_string())
