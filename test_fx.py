@@ -110,6 +110,16 @@ class Test(unittest.TestCase):
         self.assertAlmostEqual(net, bid[5] / ask[1] - 1)
         self.assertEqual(len(minute.play(*args, 5, 4, 0.0, 0.0, 0.0)), 0)
 
+    def test_hold_uses_only_the_past(self):
+        import hold
+        days = pd.date_range("1971-01-01", periods=60, freq="MS")
+        self.assertAlmostEqual(hold.bond(pd.Series(0.05, days)).iloc[-1], 0.05 / 12)
+        r = pd.DataFrame(np.random.default_rng(0).normal(0.005, 0.03, (60, 3)), days)
+        bill, later = pd.Series(0.003, days), r.copy()
+        later.iloc[40:] += 0.1  # 改以后的行情，以前的成绩不能变
+        a, b = hold.run(r, bill, True), hold.run(later, bill, True)
+        pd.testing.assert_series_equal(a[:days[39]], b[:days[39]])
+
 
 if __name__ == "__main__":
     unittest.main()
