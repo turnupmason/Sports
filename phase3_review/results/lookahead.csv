@@ -1,0 +1,55 @@
+﻿情形,日期,标的,改了什么,从几点以后改,当天这一刻前的方向,以前每天的方向,当天仓位大小（预热窗口）,当天噪声带（预热窗口）,以前的波段目标,第二天的方向也没变（变了不算偷看，前一天收盘后已经知道缺根数）,这一刻前的单子,比了几张单
+熔断（早上）,2020-03-09,QQQ,下午停牌（价和量都没了）,12:51,True,True,True,True,True,True,True,137
+熔断（早上）,2020-03-09,QQQ,下午价格全改,12:51,True,True,True,True,True,True,True,137
+熔断（早上）,2020-03-09,QQQ,只把当天根数改少,12:51,True,True,True,True,True,True,True,0
+熔断（早上）,2020-03-09,SPY,下午停牌（价和量都没了）,12:51,True,True,True,True,True,True,True,154
+熔断（早上）,2020-03-09,SPY,下午价格全改,12:51,True,True,True,True,True,True,True,154
+熔断（早上）,2020-03-09,SPY,只把当天根数改少,12:51,True,True,True,True,True,True,True,154
+熔断（早上）,2020-03-09,GLD,下午停牌（价和量都没了）,12:51,True,True,True,True,True,True,True,159
+熔断（早上）,2020-03-09,GLD,下午价格全改,12:51,True,True,True,True,True,True,True,159
+熔断（早上）,2020-03-09,GLD,只把当天根数改少,12:51,True,True,True,True,True,True,True,159
+熔断（早上）,2020-03-12,QQQ,下午停牌（价和量都没了）,12:51,True,True,True,True,True,True,True,144
+熔断（早上）,2020-03-12,QQQ,下午价格全改,12:51,True,True,True,True,True,True,True,144
+熔断（早上）,2020-03-12,QQQ,只把当天根数改少,12:51,True,True,True,True,True,True,True,0
+熔断（早上）,2020-03-12,SPY,下午停牌（价和量都没了）,12:51,True,True,True,True,True,True,True,166
+熔断（早上）,2020-03-12,SPY,下午价格全改,12:51,True,True,True,True,True,True,True,166
+熔断（早上）,2020-03-12,SPY,只把当天根数改少,12:51,True,True,True,True,True,True,True,166
+熔断（早上）,2020-03-12,GLD,下午停牌（价和量都没了）,12:51,True,True,True,True,True,True,True,153
+熔断（早上）,2020-03-12,GLD,下午价格全改,12:51,True,True,True,True,True,True,True,153
+熔断（早上）,2020-03-12,GLD,只把当天根数改少,12:51,True,True,True,True,True,True,True,153
+熔断（早上）,2020-03-16,QQQ,下午停牌（价和量都没了）,12:51,True,True,True,True,True,True,True,143
+熔断（早上）,2020-03-16,QQQ,下午价格全改,12:51,True,True,True,True,True,True,True,143
+熔断（早上）,2020-03-16,QQQ,只把当天根数改少,12:51,True,True,True,True,True,True,True,0
+熔断（早上）,2020-03-16,SPY,下午停牌（价和量都没了）,12:51,True,True,True,True,True,True,True,171
+熔断（早上）,2020-03-16,SPY,下午价格全改,12:51,True,True,True,True,True,True,True,171
+熔断（早上）,2020-03-16,SPY,只把当天根数改少,12:51,True,True,True,True,True,True,True,171
+熔断（早上）,2020-03-16,GLD,下午停牌（价和量都没了）,12:51,True,True,True,True,True,True,True,157
+熔断（早上）,2020-03-16,GLD,下午价格全改,12:51,True,True,True,True,True,True,True,157
+熔断（早上）,2020-03-16,GLD,只把当天根数改少,12:51,True,True,True,True,True,True,True,157
+熔断（中午 12:56）,2020-03-18,QQQ,下午停牌（价和量都没了）,12:51,True,True,True,True,True,True,True,145
+熔断（中午 12:56）,2020-03-18,QQQ,下午价格全改,12:51,True,True,True,True,True,True,True,145
+熔断（中午 12:56）,2020-03-18,QQQ,只把当天根数改少,12:51,True,True,True,True,True,True,True,0
+熔断（中午 12:56）,2020-03-18,SPY,下午停牌（价和量都没了）,12:51,True,True,True,True,True,True,True,173
+熔断（中午 12:56）,2020-03-18,SPY,下午价格全改,12:51,True,True,True,True,True,True,True,173
+熔断（中午 12:56）,2020-03-18,SPY,只把当天根数改少,12:51,True,True,True,True,True,True,True,173
+熔断（中午 12:56）,2020-03-18,GLD,下午停牌（价和量都没了）,12:51,True,True,True,True,True,True,True,165
+熔断（中午 12:56）,2020-03-18,GLD,下午价格全改,12:51,True,True,True,True,True,True,True,165
+熔断（中午 12:56）,2020-03-18,GLD,只把当天根数改少,12:51,True,True,True,True,True,True,True,165
+普通日,2023-05-10,QQQ,下午停牌（价和量都没了）,12:51,True,True,True,True,True,True,True,158
+普通日,2023-05-10,QQQ,下午价格全改,12:51,True,True,True,True,True,True,True,158
+普通日,2023-05-10,QQQ,只把当天根数改少,12:51,True,True,True,True,True,True,True,0
+普通日,2023-05-10,SPY,下午停牌（价和量都没了）,12:51,True,True,True,True,True,False,True,167
+普通日,2023-05-10,SPY,下午价格全改,12:51,True,True,True,True,True,False,True,167
+普通日,2023-05-10,SPY,只把当天根数改少,12:51,True,True,True,True,True,False,True,167
+普通日,2023-05-10,GLD,下午停牌（价和量都没了）,12:51,True,True,True,True,True,True,True,156
+普通日,2023-05-10,GLD,下午价格全改,12:51,True,True,True,True,True,False,True,156
+普通日,2023-05-10,GLD,只把当天根数改少,12:51,True,True,True,True,True,True,True,156
+半天市,2024-07-03,QQQ,下午停牌（价和量都没了）,11:11,True,True,True,True,True,True,True,157
+半天市,2024-07-03,QQQ,下午价格全改,11:11,True,True,True,True,True,True,True,157
+半天市,2024-07-03,QQQ,只把当天根数改少,11:11,True,True,True,True,True,True,True,0
+半天市,2024-07-03,SPY,下午停牌（价和量都没了）,11:11,True,True,True,True,True,True,True,155
+半天市,2024-07-03,SPY,下午价格全改,11:11,True,True,True,True,True,True,True,155
+半天市,2024-07-03,SPY,只把当天根数改少,11:11,True,True,True,True,True,True,True,155
+半天市,2024-07-03,GLD,下午停牌（价和量都没了）,11:11,True,True,True,True,True,True,True,162
+半天市,2024-07-03,GLD,下午价格全改,11:11,True,True,True,True,True,True,True,162
+半天市,2024-07-03,GLD,只把当天根数改少,11:11,True,True,True,True,True,True,True,162

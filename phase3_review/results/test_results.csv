@@ -1,0 +1,124 @@
+﻿组,测试,结果
+成交引擎,test_原版复现_最后一分钟零成交仍按估值价清仓,过
+成交引擎,test_原版复现_参与率5pct总量1股仍卖出100股,过
+成交引擎,test_原版复现_最后一分钟不受延迟约束,过
+成交引擎,test_零成交不许平_剩仓过夜_次日开盘先平,过
+成交引擎,test_净值照估值价算但现金持仓不动,过
+成交引擎,test_总量1股[0.05-0],过
+成交引擎,test_总量1股[1.0-1],过
+成交引擎,test_部分成交后停牌到收盘,过
+成交引擎,test_撤单回报晚到_不发新单_记终态不明_次日先平,过
+成交引擎,test_终态不明时不重复开仓,过
+成交引擎,test_收盘后不再成交,过
+成交引擎,test_空仓过夜付股息借券_拆股换股数,过
+成交引擎,test_半天市也先补平,过
+成交引擎,test_开仓限制挡不住减仓,过
+成交引擎,test_晚一分钟就平不掉,过
+成交引擎,test_关掉修正就和原版逐日逐单相同[0.0],过
+成交引擎,test_关掉修正就和原版逐日逐单相同[0.4],过
+成交引擎,test_真实历史里再也没有按估值价成交[0.0],过
+成交引擎,test_真实历史里再也没有按估值价成交[0.4],过
+前向记录,test_good_day,过
+前向记录,test_74_moments,过
+前向记录,test_missing_log_never_passes_and_replay_does_not_help,过
+前向记录,test_double_start_refused,过
+前向记录,test_late_or_incomplete_record_refused,过
+前向记录,test_no_quote_is_a_fault,过
+前向记录,test_unreconciled[k0],过
+前向记录,test_unreconciled[k1],过
+前向记录,test_unreconciled[k2],过
+前向记录,test_unreconciled[k3],过
+前向记录,test_different_money_not_comparable,过
+前向记录,test_fault_days_stay_in_nav_and_denominator,过
+税,test_fed_rate_never_switches_niit,过
+税,test_threshold_by_status_and_lesser_of,过
+税,test_loss_year_has_no_niit,过
+税,test_old_rate_untouched,过
+看板算法,test_2018_end,过
+看板算法,test_2020_drawdown,过
+看板算法,test_same_as_python[2016-02-01-2026-12-22],过
+看板算法,test_same_as_python[2016-10-03-2026-12-22],过
+看板算法,test_same_as_python[2016-01-01-2016-12-31],过
+看板算法,test_same_as_python[2017-01-01-2017-12-31],过
+看板算法,test_same_as_python[2018-01-01-2018-12-31],过
+看板算法,test_same_as_python[2019-01-01-2019-12-31],过
+看板算法,test_same_as_python[2020-01-01-2020-12-31],过
+看板算法,test_same_as_python[2021-01-01-2021-12-31],过
+看板算法,test_same_as_python[2022-01-01-2022-12-31],过
+看板算法,test_same_as_python[2023-01-01-2023-12-31],过
+看板算法,test_same_as_python[2024-01-01-2024-12-31],过
+看板算法,test_same_as_python[2025-01-01-2025-12-31],过
+看板算法,test_same_as_python[2026-01-01-2026-12-31],过
+看板算法,test_thin_keeps_peak_and_valley_and_does_not_touch_numbers,过
+看板算法,test_built_page_has_same_data,过
+四种成本,test_zero_is_zero[QQQ],过
+四种成本,test_loan_and_cash_stay[QQQ],过
+四种成本,test_cheaper_is_richer[QQQ],过
+四种成本,test_one_sharpe[QQQ],过
+四种成本,test_zero_is_zero[SPY],过
+四种成本,test_loan_and_cash_stay[SPY],过
+四种成本,test_cheaper_is_richer[SPY],过
+四种成本,test_one_sharpe[SPY],过
+风控：第二阶段 40 项,test_account_blocked,过
+风控：第二阶段 40 项,test_clock_skew,过
+风控：第二阶段 40 项,test_crash_flattens,过
+风控：第二阶段 40 项,test_equity_jump,过
+风控：第二阶段 40 项,test_garbage_json,过
+风控：第二阶段 40 项,test_get_retries_then_recovers,过
+风控：第二阶段 40 项,test_halt,过
+风控：第二阶段 40 项,test_leftover_sold_on_half_day,过
+风控：第二阶段 40 项,test_limits_warn_or_block,过
+风控：第二阶段 40 项,test_lock_blocks_second_copy,过
+风控：第二阶段 40 项,test_log_appends_every_request,过
+风控：第二阶段 40 项,test_margin_by_hand,过
+风控：第二阶段 40 项,test_missing_daily_bar,过
+风控：第二阶段 40 项,test_needs_confirm_and_paper_address,过
+风控：第二阶段 40 项,test_no_price,过
+风控：第二阶段 40 项,test_not_borrowable,过
+风控：第二阶段 40 项,test_not_flat_at_close,过
+风控：第二阶段 40 项,test_old_live_order_cancelled_before_new,过
+风控：第二阶段 40 项,test_only_closes_own_shares,过
+风控：第二阶段 40 项,test_order_id_is_deterministic,过
+风控：第二阶段 40 项,test_other_robot_blocks_opening,过
+风控：第二阶段 40 项,test_outage_midday_recovers,过
+风控：第二阶段 40 项,test_overslept_flat_is_reported,过
+风控：第二阶段 40 项,test_partial_fill_then_topped_up,过
+风控：第二阶段 40 项,test_position_lag_no_double,过
+风控：第二阶段 40 项,test_reconcile,过
+风控：第二阶段 40 项,test_reject_raises_alert,过
+风控：第二阶段 40 项,test_reply_lost_no_double,过
+风控：第二阶段 40 项,test_request_dropped_is_resent_same_id,过
+风控：第二阶段 40 项,test_restart_main_cancels_leftover_orders,过
+风控：第二阶段 40 项,test_restart_midday_same_day_plan,过
+风控：第二阶段 40 项,test_restart_with_live_order_adopts_it,过
+风控：第二阶段 40 项,test_same_orders_as_v2_all_day,过
+风控：第二阶段 40 项,test_split_and_dividend,过
+风控：第二阶段 40 项,test_stale_and_missing_bars,过
+风控：第二阶段 40 项,test_stop_file,过
+风控：第二阶段 40 项,test_strategy_functions_untouched,过
+风控：第二阶段 40 项,test_stuck_cancel_blocks_new_order,过
+风控：第二阶段 40 项,test_v2_keeps_leftover_on_half_day,过
+风控：第二阶段 40 项,test_v2_ledger_crashes_on_cancelled_partial,过
+风控：第三阶段 16 项,test_01_stop,过
+风控：第三阶段 16 项,test_02_cancel_all,过
+风控：第三阶段 16 项,test_03_safe_flat,过
+风控：第三阶段 16 项,test_04_outage,过
+风控：第三阶段 16 项,test_05_api_timeout,过
+风控：第三阶段 16 项,test_06_duplicate,过
+风控：第三阶段 16 项,test_07_partial,过
+风控：第三阶段 16 项,test_08_second_copy,过
+风控：第三阶段 16 项,test_09_money,过
+风控：第三阶段 16 项,test_10_negative,过
+风控：第三阶段 16 项,test_11_overnight,过
+风控：第三阶段 16 项,test_12_halt,过
+风控：第三阶段 16 项,test_13_stale,过
+风控：第三阶段 16 项,test_14_each_limit,过
+风控：第三阶段 16 项,test_15_each_limit_all_day,过
+风控：第三阶段 16 项,test_16_recommended,过
+风控：这次新加,test_20_half_day,过
+风控：这次新加,test_21_clock_down_all_day,过
+风控：这次新加,test_22_cancel_fails,过
+风控：这次新加,test_23_borrow_lost,过
+风控：这次新加,test_24_what_is_on,过
+原始文件没动,678 个原始文件一个没变,过
+第三阶段冻结配置没动,149 个冻结文件都没变,过
