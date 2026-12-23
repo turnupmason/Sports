@@ -24,6 +24,7 @@ if __name__ == "__main__":
     V, _ = E.versions(b)
     yrs = b.ok.sum() / 252
     rows, cross, trade = [], {}, {}
+    qqq = cagr(pd.read_csv(E.RES / "baseline/daily_returns.csv", index_col=0, parse_dates=True)["QQQ 一直拿"].dropna())
     for v, (leg, w, o) in V.items():
         go = lambda bp, fee=None, loan=None: b.run(leg, w, bp=bp, fee=fee, loan=loan, **o)
         for m in (0, .5, 1, 1.5, 2, 3, 5, 10):
@@ -33,14 +34,14 @@ if __name__ == "__main__":
         for ln in (.0475, .0675, .0875, .1175):
             rows.append({"版本": v, "类型": "借款利率", "值": ln} | quick(go(1, loan=ln), b.rf))
         cash = cagr(b.rf[b.ok])
-        cross[v] = {"年化归零的每边成本bp": brentq(lambda x: cagr(go(x)), .1, 40), "只剩国债利息的每边成本bp": brentq(lambda x: cagr(go(x)) - cash, .1, 40), "输给一直拿 QQQ 的每边成本bp": brentq(lambda x: cagr(go(x)) - .2115, .01, 40) if cagr(go(.01)) > .2115 else np.nan, "回撤超 20% 的每边成本bp": next((x for x in np.arange(1, 10, .1) if drawdown(go(x)).max() > .2), np.nan)}
+        cross[v] = {"年化归零的每边成本bp": brentq(lambda x: cagr(go(x)), .1, 40), "只剩国债利息的每边成本bp": brentq(lambda x: cagr(go(x)) - cash, .1, 40), "输给一直拿 QQQ 的每边成本bp": brentq(lambda x: cagr(go(x)) - qqq, .01, 40) if cagr(go(.01)) > qqq else np.nan, "回撤超 20% 的每边成本bp": next((x for x in np.arange(1, 10, .1) if drawdown(go(x)).max() > .2), np.nan)}
         r, T = b.run(leg, w, table=True, **o)
         r0 = go(0, 0.0)
         gross = (T.日内盈亏 + T.波段盈亏).sum()
         turn = T.成交额倍.sum()
         cross[v] |= {"十年多成交额（倍本金）": turn, "每年成交额（倍本金）": turn / yrs, "每 1 美元成交的毛利bp": ((T.日内盈亏 + T.波段盈亏) / T.nav.shift().fillna(1e4)).sum() / turn * 1e4, "日内每来回毛利bp": (T.日内盈亏 / T.nav.shift().fillna(1e4)).sum() / (T.日内倍数 * leg[1][b.ok]).sum() * 2e4, "成本占毛利": T.成本.sum() / gross, "利息占毛利": -T.利息.sum() / gross, "零成本年化": cagr(r0), "现成本年化": cagr(r)}
     rows, cross = pd.DataFrame(rows), pd.DataFrame(cross).T
-    cross["一直拿 QQQ 年化（税前，同期）"] = cagr(pd.read_csv(E.RES / "baseline/daily_returns.csv", index_col=0, parse_dates=True)["QQQ 一直拿"].dropna())
+    cross["一直拿 QQQ 年化（税前，同期）"] = qqq
     E.save(rows, "transaction_cost", "cost_grid")
     E.save(cross, "transaction_cost", "break_even")
     print(rows.pivot_table(index=["类型", "值"], columns="版本", values="年化").round(4).to_string(), "\n", cross.round(4).T.to_string())

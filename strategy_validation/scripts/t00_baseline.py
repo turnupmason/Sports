@@ -93,7 +93,7 @@ if __name__ == "__main__":
         for m in (3, 6, 12, 24, 36):
             roll[f"{k}·{m}月收益"] = np.expm1(lg.rolling(m * 21).sum())
         roll[f"{k}·12月回撤"] = x.rolling(252).apply(lambda v: drawdown(v).max(), raw=True)
-        ex = x - D.国债
+        ex = x - D.国债.fillna(0)
         roll[f"{k}·12月夏普"] = ex.rolling(252).mean() / ex.rolling(252).std() * 252 ** .5
     R = pd.DataFrame(roll)
     E.save(R, "baseline", "rolling")

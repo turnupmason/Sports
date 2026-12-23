@@ -112,7 +112,7 @@ def fake_bars(method, url, body=None):
 m2 = importlib.util.module_from_spec(spec); spec.loader.exec_module(m2)
 m2.call = fake_bars
 got = m2.bars(datetime(2026, 3, 1, tzinfo=bot.NY), datetime(2026, 11, 5, tzinfo=bot.NY), "sip")
-check("夏令时切换前后，9:30 都认得对", len(got) == 4 and all(list(d) == [0] for d in got.values()), f"{ {str(k): list(v) for k, v in got.items()} }")
+check("夏令时切换前后，9:30 都认得对", len(got) == 4 and all(list(d) == [0] for d in got.values()), "3 月、11 月换时前后 4 天，都认成第 0 分钟")
 src = (ROOT / "daybot.py").read_text()
 check("半天市和假日不做", 'days.get(str(now.date())) != "16:00"' in src, "按券商日历判断，不是 16:00 收盘就退出")
 check("行情太旧（超过 5 分钟）不动手", "max(day) < m - 5" in src, "代码里有这道判断")

@@ -1,0 +1,39 @@
+{
+ "审计日期": "2026-12-23",
+ "数据区间": "2016-02-01 至 2026-12-22（QQQ 分钟线）；纳指 100 日线 1986 起",
+ "策略提交": "451b935e13b2e320d63b22e0e32701f7f1b3477b",
+ "标准冻结提交": "7b42016",
+ "代码哈希": {
+  "calm.py": "8acec365e3796850bc2750d81a0109b233d77cae0c521376f80ee556a73ea9a4",
+  "chart.py": "7249a4f85d270279f3d425ceda54412df6e4f897f4c4d321ef97b0a2f406cb88",
+  "combo.py": "7ccb581001c8e21772b889f2154facaeb9b8a672f4581740a987835054f723a1",
+  "day.py": "bff5a3414c4ad7d7737aa8275af04c054bcd7c19ca292db6e28c6544908dfc00",
+  "daybot_v1.py": "a632fd80085940bbd71fecb58fd9c987a61cde7c5a079494627da69317c19680",
+  "daybot_v2.py": "ecf548582d2f2a10318144a78c5789b9d6e951b53f75d30a0e4259ece844d40e",
+  "health.py": "c7132e7b0f282e56a54e5e8e8500de65d6281f6d03861b6678bfad307bfa9389",
+  "honest.py": "070083bf303c12096ba561c8a7ddd9ecede6b1d099a257e6e25ff9bcb7459c7d",
+  "luck.py": "701ebb395d855191e6e5f5d60b17418efa6610cf18440d1ad6fba024f26b9a9c"
+ },
+ "数据哈希": {
+  "raw_QQQ.csv": "38cac941b8576123f8e49f4b8e15bff0e09af2c3fc4bc07397b6cd44ee8697ad",
+  "div_QQQ.csv": "0a504e680fade7f4dfe62022f8d9090ae004d1cbb5b8a9111346ecca6cef8155",
+  "QQQ.pkl": "9ec7456d77d2acbd58ba5953859c7a2fadfa2633da4482a15ba0f24c76c9598a",
+  "TQQQ.pkl": "c61196cbe3289536ba5fbebe7dbcf238144fa680d09c164e7faf50a07753d5d1",
+  "NASDAQ100.csv": "099511246a8b2d09efd1b1fd454795d87405fd7270964378244d441a68be2785",
+  "DGS3MO.csv": "03b1be33bf153515f3048df05231d1289b9c4a1d91c7d19791850d3bcec9f0ac",
+  "day_BIL.pkl": "109f04965ed1af34c3dae189cbf47316af96a09238eb092ffa24af71f6de91bf"
+ },
+ "环境": {
+  "系统": "Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39",
+  "Python": "3.13.18",
+  "numpy": "2.5.3",
+  "pandas": "3.0.5",
+  "scipy": "1.18.1",
+  "numba": "0.68.1",
+  "matplotlib": "3.11.2",
+  "pyarrow": "27.0.0",
+  "openpyxl": "3.1.5",
+  "plotly": "7.2.0",
+  "markdown": "3.11.4"
+ }
+}
