@@ -1,0 +1,15 @@
+{
+ "groups": {
+  "美国宽基": ["QQQ", "SPY", "DIA", "IWM", "VTI", "MDY"],
+  "行业": ["XLK", "XLF", "XLE", "XLV", "XLI", "XLY", "XLP", "XLU", "XLB", "XLRE", "XLC"],
+  "科技成长": ["SMH", "SOXX", "IGV", "IBB", "XBI"],
+  "国际股票": ["EFA", "EEM", "VEA", "VWO", "EWJ", "FXI", "KWEB"],
+  "债券": ["TLT", "IEF", "SHY", "HYG", "LQD", "TIP"],
+  "贵金属商品": ["GLD", "SLV", "DBC", "USO", "UNG"],
+  "房地产其他": ["VNQ", "GDX", "IYR", "UUP"]
+ },
+ "first_batch": ["QQQ", "SPY", "IWM", "DIA", "SMH", "XLK", "XLF", "XLE", "GLD", "TLT"],
+ "leveraged": {"QQQ": ["TQQQ", "QLD", "SQQQ", "PSQ"], "SPY": ["UPRO", "SSO"], "IWM": ["TNA", "UWM"], "SOXX": ["SOXL", "USD"]},
+ "tech": ["QQQ", "XLK", "SMH", "SOXX", "IGV", "XLC", "XLY", "KWEB"],
+ "note": "2026-12-23 看到任何跨标的结果之前写定。科技组含 QQQ 重仓的通信、可选消费和中国互联网，宁多勿少。"
+}

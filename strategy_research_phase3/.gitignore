@@ -1,0 +1,6 @@
+checkpoints/
+__pycache__/
+.pytest_cache/
+*.lock
+*.tmp
+Phase3_All_Results.zip
