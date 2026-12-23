@@ -119,6 +119,15 @@ class Test(unittest.TestCase):
         later.iloc[40:] += 0.1  # 改以后的行情，以前的成绩不能变
         a, b = hold.run(r, bill, True), hold.run(later, bill, True)
         pd.testing.assert_series_equal(a[:days[39]], b[:days[39]])
+        # 只有一样涨：没超过偏离线不动，超过了下个月初调回三等分，钱数对得上
+        one = pd.DataFrame(0.0, pd.bdate_range("2020-01-01", "2020-03-31"), ["a", "b", "c"])
+        one.iloc[3, 0] = 0.10
+        self.assertEqual(hold.drift(one, 0.05)[2], 0)
+        one.iloc[3, 0] = 0.50
+        level, have, count = hold.drift(one, 0.05, 300)
+        self.assertEqual(count, 1)
+        self.assertAlmostEqual(have.iloc[-1, 0] / level.iloc[-1], 1 / 3, 4)
+        self.assertAlmostEqual(level.iloc[-1], 350, delta=0.6)
 
 
 if __name__ == "__main__":
