@@ -176,7 +176,7 @@ def weights(p, kind="A2整套", how="等风险（ERC）", freq="月"):
 
 
 def play(syms, F, kind="A2整套", **o):
-    return E.run(syms, legs=E.FIRST, f=F, start=START, bp=o.pop("bp", None) or E.measured(), **(KIND[kind] | o))
+    return E.run(syms, legs=E.FIRST, f=F, start=START, bp=o.pop("bp", None) or E.measured(), **(KIND[kind] | ({"gcap": 1.9} if len(syms) > 1 else {}) | o))  # 登记的口径：组合总敞口不超 1.9
 
 
 _b = {}

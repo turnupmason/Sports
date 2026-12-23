@@ -1,0 +1,6 @@
+﻿检查点,看什么,已有,还差,状态,数字,止于,提醒
+20 个有效交易日,系统运行、订单一致性、数据完整性,0,20,PENDING,PENDING,,到了天数不等于统计上显著，要多久见 Raw_Results/forward_power.csv
+60 个有效交易日,交易成本、风险控制、实时信号差异、执行可靠性,0,60,PENDING,PENDING,,到了天数不等于统计上显著，要多久见 Raw_Results/forward_power.csv
+126 个有效交易日,初步看收益稳不稳、风险大小,0,126,PENDING,PENDING,,到了天数不等于统计上显著，要多久见 Raw_Results/forward_power.csv
+252 个有效交易日,第一次完整年度评估,0,252,PENDING,PENDING,,到了天数不等于统计上显著，要多久见 Raw_Results/forward_power.csv
+504 个有效交易日,第二轮长期评估,0,504,PENDING,PENDING,,到了天数不等于统计上显著，要多久见 Raw_Results/forward_power.csv

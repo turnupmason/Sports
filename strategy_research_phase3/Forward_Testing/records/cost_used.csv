@@ -1,0 +1,13 @@
+﻿日期,代码,时段,bp,来源,当天条数
+2026-12-23,QQQ,flat_1559,0.0,cost_model.json b76f6d3e44,12
+2026-12-23,QQQ,normal,0.389,cost_model.json b76f6d3e44,12
+2026-12-23,QQQ,swing_1551,0.389,cost_model.json b76f6d3e44,12
+2026-12-23,QQQM,flat_1559,0.894,cost_model.json b76f6d3e44,12
+2026-12-23,QQQM,normal,0.894,cost_model.json b76f6d3e44,12
+2026-12-23,QQQM,swing_1551,0.894,cost_model.json b76f6d3e44,12
+2026-12-23,SGOV,flat_1559,0.498,cost_model.json b76f6d3e44,12
+2026-12-23,SGOV,normal,0.498,cost_model.json b76f6d3e44,12
+2026-12-23,SGOV,swing_1551,0.498,cost_model.json b76f6d3e44,12
+2026-12-23,TQQQ,flat_1559,0.197,cost_model.json b76f6d3e44,12
+2026-12-23,TQQQ,normal,1.501,cost_model.json b76f6d3e44,12
+2026-12-23,TQQQ,swing_1551,1.501,cost_model.json b76f6d3e44,12

@@ -1,0 +1,9 @@
+账户    窗口 期间      状态  已有天数  需要天数          起          止      累计收益    最大回撤    年化波动      夏普       比B多  其中已用于研究的天数
+ A    每日         已算     1     1 2026-12-23 2026-12-23   0.00138     0.0 PENDING PENDING  0.000415           0
+ A 滚动30日    PENDING     1    30 2026-12-23 2026-12-23   PENDING PENDING PENDING PENDING   PENDING           0
+ B    每日         已算     1     1 2026-12-23 2026-12-23  0.000965     0.0 PENDING PENDING                     0
+ B 滚动30日    PENDING     1    30 2026-12-23 2026-12-23   PENDING PENDING PENDING PENDING                     0
+ C    每日    PENDING     0     1                         PENDING PENDING PENDING PENDING   PENDING           0
+ C 滚动30日    PENDING     0    30                         PENDING PENDING PENDING PENDING   PENDING           0
+已记到 2026-12-23
+第三阶段：记到 2026-12-23，报告在 /home/user/sports/strategy_research_phase3/Forward_Testing/reports

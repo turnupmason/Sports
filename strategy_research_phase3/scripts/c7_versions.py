@@ -36,7 +36,7 @@ def mix(a, b, k):
     return pd.Series(out, a.index)
 
 
-RUN = {"B（QQQ 成交）": dict(legs=Q, bills=False), "B+（TQQQ＋短债）": dict(legs=E.FIRST), "A2（TQQQ＋短债）": dict(legs=E.FIRST, thr=.4), "A2 配 QQQ（＋短债）": dict(legs=Q, thr=.4), "A2 严守1.9倍": dict(legs=E.FIRST, thr=.4, strict=True, trim=True), "A2 严守1.5倍": dict(legs=E.FIRST, thr=.4, strict=True, trim=True, cap=1.5)}
+RUN = {"B（QQQ 成交）": dict(legs=Q, bills=False), "B+（TQQQ＋短债）": dict(legs=E.FIRST), "A2（TQQQ＋短债）": dict(legs=E.FIRST, thr=.4), "A2 配 QQQ（＋短债）": dict(legs=Q, thr=.4), "A2 严守1.9倍": dict(legs=E.FIRST, thr=.4, strict=True, trim=True), "A2 严守1.5倍": dict(legs=E.FIRST, thr=.4, strict=True, trim=True, cap=1.5), "A2 只用七成本金（探索）": dict(legs=E.FIRST, thr=.4, f=[.7])}
 PF = {"P07": .0, "P09": 0, "P10": 0, "P13": 0, "P14": 0}
 T, T2, T1, Th = {}, {}, {}, {}
 two = {k: tuple(np.array(v) * 2) for k, v in bp.items()}
@@ -46,7 +46,7 @@ for k, o in RUN.items():
 for p in PF:
     s, F = weights(p)
     k = f"{p} {NAME[p]}"
-    T[k], T2[k], T1[k] = play(s, F)[0], play(s, F, bp=two, fee=6e-5)[0], play(s, F, bp=1.0)[0]
+    T[k], T2[k], T1[k], Th[k] = play(s, F)[0], play(s, F, bp=two, fee=6e-5)[0], play(s, F, bp=1.0)[0], play(s, F, bp=hi or bp)[0]
 R = {k: t.r for k, t in T.items()} | {"一直拿 QQQ": q, "一直拿 SPY": spy, "三分之二 QQQ＋短债": mix(q, sg, 2 / 3)}
 D = pd.DataFrame(R)
 D.to_parquet(RAW / "versions_daily.parquet")

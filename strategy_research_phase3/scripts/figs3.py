@@ -588,8 +588,10 @@ def f37():
     ax.plot([0, w * 1.05], [a.年化["P01"] - a.夏普["P01"] * w, a.年化["P01"] + a.夏普["P01"] * w * .05], color="#999", lw=1, ls="--")
     for p, q in a.iterrows():
         ax.scatter(q.波动, q.年化, s=80, color=C5[1] if p == "P01" else C5[0], edgecolor="white", linewidth=1.3, zorder=3)
-        ax.annotate(f"{p[1:]} {q.组合}", (q.波动, q.年化), xytext=(7, -3), textcoords="offset points", fontsize=8.3)
+        left = p in ("P01", "P09", "P10")
+        ax.annotate(f"{p[1:]} {q.组合}", (q.波动, q.年化), xytext=(-7 if left else 7, 4 if p in ("P01", "P07", "P08", "P10", "P13", "P14") else -10 if p in ("P04", "P09", "P15", "P16", "P17") else -3), textcoords="offset points", fontsize=8.3, ha="right" if left else "left")
     ax.set_xlim(0, w * 1.35)
+    ax.set_xticks(np.arange(0, w * 1.35, .05))
     ax.xaxis.set_major_formatter(PCT)
     ax.yaxis.set_major_formatter(PCT)
     ax.set_xlabel("年波动")
@@ -617,12 +619,14 @@ def f38():
 
 def contrib(no, name, title, col):
     c = csv("c6_contrib.csv")
-    f, ax = fig(title, PSUB, (12, 4.8), (1, 4), gridspec_kw={"wspace": .45})
+    f, ax = fig(title, PSUB, (12, 4.8), (1, 4))
     for a, p in zip(ax, ["P07", "P09", "P10", "P13"]):
         z = c[c.编号 == p].set_index("标的")[col].sort_values(ascending=False)
         bars(a, z.index, z, tint(z.index), p0)
         a.set_title(PN[p], fontsize=10.5)
         a.set_xticklabels([])
+        lo, hi = a.get_xlim()
+        a.set_xlim(lo - .18 * (hi - lo) * (lo < 0), hi)
     out(f, no, name)
 
 
@@ -808,38 +812,40 @@ def f51():
 
 def f52():
     a, b = csv("c11_pbo.csv"), csv("c11_dsr.csv").set_index("版本")
-    f, ax = fig("过拟合检查：挑出来的好，是真的好还是挑出来的", "左：过拟合概率，50% 等于抛硬币。右：扣掉“试了很多次”的运气后，真夏普大于 0 的把握（试 1,500 次算）", (12, 4.8), (1, 2), gridspec_kw={"width_ratios": [1, 1.2], "wspace": .5})
-    bars(ax[0], ["17 个组合里挑", "其他逻辑和同波动版里挑", "43 只标的里挑"], a.PBO, C5[1], p0)
+    f, ax = fig("过拟合检查：挑出来的好，是真的好还是挑出来的", "左：过拟合概率，50% 等于抛硬币。右：扣掉“试了很多次”的运气后，真夏普大于 0 的把握，四种算法", (12, 4.8), (1, 2), gridspec_kw={"width_ratios": [1, 1.2]})
+    bars(ax[0], ["17 个组合", "其他逻辑和\n同波动版", "43 只标的"], a.PBO, C5[1], pc)
+    ax[0].set_xlim(0, .6)
     ax[0].axvline(.5, color="#999", lw=1, ls="--")
     ax[0].set_xticklabels([])
-    k = [c for c in b if c.startswith("DSR") and "1500" in c]
+    k = [c for c in b if c.startswith("DSR 同一只") or c.startswith("DSR 从 43 只标的里挑（零")]
     x = b.loc[[v for v in (B, BP, A2, A2Q, "P07 QQQ＋GLD", "P10 QQQ＋SPY＋IWM＋GLD＋TLT", "P14 全部合格 ETF") if v in b.index], k]
     x.index = [SH[i] for i in x.index]
-    x.columns = ["按组合离散", "按换标的离散", "按小改动离散（偏松）"]
+    x.columns = ["QQQ 上改了\n110 次", "QQQ 上改了\n1500 次", "43 只里\n挑一只", "43 只里挑，\n试 1500 次"]
     heat(ax[1], x, SEQ, 0, 1, p0, 9.5)
     ax[1].xaxis.tick_top()
     out(f, 52, "PBO与DSR")
 
 
 def f53():
-    p = RAW / "forward_replay.csv"
-    t = pd.read_csv(p)
-    f, ax = fig("每日对账长什么样：用 2026-10 至 12 的历史演练", "这是拿过去的行情试程序，不是前向成绩。真正的前向从 2026-12-28 才开始，现在是 0 天", (10, 4.8))
-    x = t[t.口径.astype(str).str.contains("历史报价")] if "口径" in t else t
-    c = [k for k in ("日期", "天") if k in x][0]
-    for col, (k, z) in zip(C5, x.groupby("账户", sort=False)):
-        z = z.drop_duplicates(c, keep="last")
-        ax.plot(pd.to_datetime(z[c]), z.净值, color=col, lw=1.6, label=k)
+    import engine3 as E
+    f, ax = fig("前向账本的演练：2026-10-01 到 12-22，各账户 1 万美元起", "拿过去的行情试程序，逐日记账和整段回测差不到一分钱。这不是前向成绩；真正的前向从 2026-12-28 才开始，现在是 0 天", (10, 4.8))
+    q = {"QQQ": ("QQQ", "QQQM", 1.0, 1.0)}
+    for c, (k, o) in zip(C5, {"B（B+）": dict(legs=E.FIRST), "C（A2）": dict(legs=E.FIRST, thr=.4), "D（A2 用 QQQ 成交）": dict(legs=q, thr=.4)}.items()):
+        n = E.run(["QQQ"], bp=E.measured(), start="2026-10-01", **o)[0].nav
+        ax.plot(n.index, n, color=c, lw=1.8, label=k)
     ax.legend(ncol=5, loc="lower left", bbox_to_anchor=(0, 1), fontsize=9)
     ax.yaxis.set_major_formatter(P.FuncFormatter(lambda v, _: f"${v:,.0f}"))
     ax.text(.5, .5, "历史演练，不是成绩", transform=ax.transAxes, fontsize=26, color="#000", alpha=.07, ha="center", va="center", rotation=15)
     out(f, 53, "前向对账演练")
 
 
+LIMCN = dict(clock_skew_seconds="本机钟偏差", bars_behind_minutes="行情晚到", bars_missing_minutes="缺分钟线", daily_bars_missing_days="缺日线", quote_age_seconds="报价太旧", asset_status="品种停牌或限制", max_order_equity="单笔太大", max_orders_per_day="当天单子太多", max_exposure="总敞口", margin_use="保证金占用", buying_power="购买力", day_loss="单日亏损", day_gain="单日暴赚")
+
+
 def f54():
     t = csv("risk_limits.csv")
     r = csv("risk_tests.csv")
-    f, ax = fig("13 条风险限制：历史上会拦几次，全开要少赚多少", f"按第二阶段原阈值在 2016–2026 回放。故障注入共 {len(r)} 项，{(r.通过 == '是').sum()} 项和预期一致", (12, 5.4), (1, 2), gridspec_kw={"wspace": .1})
+    f, ax = fig("13 条风险限制：历史上会拦几次，全开要少赚多少", f"按第二阶段原阈值在 2016–2026 回放。故障注入共 {len(r)} 项，{(r.通过 == '是').sum()} 项和预期一致", (12, 5.4), (1, 2))
     num = lambda s: pd.to_numeric(s.astype(str).str.extract(r"(-?\d+(?:,\d+)*\.?\d*)")[0].str.replace(",", ""), errors="coerce")
     for a, c, n in ((ax[0], "B+ 历史触发", "历史上触发几次（B+）"), (ax[1], "B+ 按当前阈值启用的年化损失（百分点）", "启用后年化少几个百分点")):
         v = num(t[c])
@@ -847,7 +853,7 @@ def f54():
         for i, (z, s) in enumerate(zip(v, t[c].astype(str))):
             a.text(max(np.nan_to_num(z), 0), i, " " + (s if len(s) < 12 else s[:11] + "…"), va="center", fontsize=8.8)
         a.set_title(n, fontsize=10.5)
-        a.set_yticks(range(len(t)), t.限制 if a is ax[0] else [""] * len(t))
+        a.set_yticks(range(len(t)), t.限制.map(LIMCN) if a is ax[0] else [""] * len(t))
         a.invert_yaxis()
         a.margins(x=.25)
         a.grid(axis="y", visible=False)

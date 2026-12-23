@@ -72,7 +72,7 @@ def setup(ix):
 
 
 def pick():
-    """要模拟的版本：从 configs/versions.json 读（s12 汇总时写），日收益在 Raw_Results/versions_daily.parquet。"""
+    """要模拟的版本：c7 写的 versions_daily.parquet 里全部。"""
     return pd.read_parquet(RAW / "versions_daily.parquet").dropna()
 
 

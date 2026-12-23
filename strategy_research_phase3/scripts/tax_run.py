@@ -1,4 +1,4 @@
-"""阶段十：把五种拿法放进税务账本，写 Raw_Results/tax_*.csv。python3 scripts/tax_run.py（约几分钟，单核）"""
+"""阶段十：把五种拿法放进税务账本，写 Raw_Results/tax_*.csv。python3 scripts/tax_run.py（单核约 23 分钟，加 full 只算全程）"""
 import json
 import sys
 from pathlib import Path
@@ -169,5 +169,5 @@ def summary(R):
 
 if __name__ == "__main__":
     full_period()
-    if "full" not in sys.argv:  # 加 full 只算全程，十几秒；滚动起点要十几分钟
+    if "full" not in sys.argv:  # 加 full 只算全程，十几秒；滚动起点约 20 分钟
         rolling()

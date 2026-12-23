@@ -52,7 +52,8 @@ rows.append({"候选组": "43 只标的里挑哪只来跑 A2（普通 ETF 成交
 pd.DataFrame(rows).to_csv(RAW / "c11_pbo.csv", index=False, encoding="utf-8-sig")
 # DSR：用三种离散度。第二阶段 92 个＋第三阶段组合、换标的都算试过
 V = pd.read_parquet(RAW / "versions_daily.parquet")
-big = {"组合之间的离散": sh(x.to_numpy()).std(), "换标的的离散": sh(z.to_numpy()).std(), "同一只 QQQ 上小改动的离散（偏松）": .066 / 252 ** .5}
+z0 = pd.DataFrame({s: D[f"{s}|T16|0bp"] for s in SYMS if s != "XLC"}).dropna().sub(f, axis=0).dropna()
+big = {"同一只 QQQ 上小改动的离散（第二阶段口径）": (.066 / 252 ** .5, (110, 1500)), "从 43 只标的里挑（零成本离散）": (sh(z0.to_numpy()).std(), (43, 1500)), "从 43 只标的里挑（扣成本离散，过严）": (sh(z.to_numpy()).std(), (43, 1500)), "从 17 个组合里挑（过严）": (sh(x.to_numpy()).std(), (17,))}
 out = []
 for v in V:
     if v.startswith(("一直", "三分")):
@@ -63,8 +64,8 @@ for v in V:
     g = {"版本": v, "夏普": s * 252 ** .5, "PSR（真夏普>0）": psr(e), "MinTRL 年（95%把握真夏普>0）": (1 + (1 - skew(e) * s + (kurtosis(e, fisher=False) - 1) / 4 * s * s) * (norm.ppf(.95) / s) ** 2) / 252}
     q = V["一直拿 QQQ"].reindex(r.index) - f.reindex(r.index)
     g["MinTRL 年（95%把握真夏普>QQQ）"] = (1 + (1 - skew(e) * s + (kurtosis(e, fisher=False) - 1) / 4 * s * s) * (norm.ppf(.95) / (s - q.mean() / q.std())) ** 2) / 252 if s > q.mean() / q.std() else np.nan
-    for k, sd in big.items():
-        for N in (110, 1500):
+    for k, (sd, NN) in big.items():
+        for N in NN:
             g[f"DSR {k} 试{N}次"] = psr(e, sr0(sd, N))
     out.append(g)
 pd.DataFrame(out).to_csv(RAW / "c11_dsr.csv", index=False, encoding="utf-8-sig")

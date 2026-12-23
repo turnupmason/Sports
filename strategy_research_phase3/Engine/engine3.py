@@ -64,7 +64,7 @@ def walk(money, act, way, at, size, nxt, w, f, O, C, V, CL, DV, RT, gap, I, S, B
             c3 = 2 if m == 389 else (1 if m == 381 else 0)
             end = m == 389
             for a in range(N):
-                if dI[a] != 0 and m > mI[a] + delay:
+                if dI[a] != 0 and m > mI[a] + (0 if end else delay):  # 晚成交也不许拖过收盘
                     s = I[a]
                     px, q = O[s, i, m], dI[a]
                     if np.isnan(px) and end:
@@ -87,7 +87,7 @@ def walk(money, act, way, at, size, nxt, w, f, O, C, V, CL, DV, RT, gap, I, S, B
                         s, q, m0 = S[a], dS[a], mS[a]
                     else:
                         s, q, m0 = B, dB, mB
-                    if q == 0 or (q < 0) != sell or m <= m0 + delay:
+                    if q == 0 or (q < 0) != sell or m <= m0 + (0 if end else delay):
                         continue
                     px = O[s, i, m]
                     if np.isnan(px) and end:

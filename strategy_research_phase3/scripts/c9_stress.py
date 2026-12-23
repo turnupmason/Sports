@@ -57,9 +57,9 @@ for p, (ss, F) in SETS.items():
         ra = E.px(leg[1])["ratio"][ix]
         h, cum = np.zeros(len(T)), 0.0
         for i in range(len(T)):
-            cum = cum * ra[i] + q[i]
+            cum = cum * np.nan_to_num(ra[i], nan=1.0) + q[i]
             h[i] = cum
-        pos[j] = h * E.px(leg[1])["close"][ix] / T.nav.to_numpy()
+        pos[j] = np.nan_to_num(h * E.px(leg[1])["close"][ix]) / T.nav.to_numpy()
         z = L[(L.份 == j) & (L.腿 == 0) & (L.成交分钟 == 389)]
         w = (z.原仓 * z.价 * leg[2]).groupby(z.日期).sum().reindex(T.index).fillna(0).to_numpy() / T.nav.to_numpy()
         stuck += w * np.array([1.0 if s in EQ else .0])
