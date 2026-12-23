@@ -161,7 +161,7 @@ def main(look):
     size = leverage(past)
     print(f"{now:%m-%d %H:%M} 今天仓位 {size:.2f} 倍", flush=True)
     if look:
-        day = today_bars(open_, now)
+        day = today_bars(open_, now) if now > open_ else {}
         m = min(int((now - open_).total_seconds() // 60) - 1, 389)
         if m < 0 or 0 not in day:
             return print(f"还没开盘。昨天收盘时波段该拿 {vote(closes(now)):.0%}，现在 {held(SWING)} 股")
