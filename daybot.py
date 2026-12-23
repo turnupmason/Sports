@@ -1,8 +1,9 @@
 """两套策略一起跑的自动交易，在 Alpaca 模拟盘。只用 Python 自带的库，Mac 上能直接跑。
 【日内 QQQ】规则和 day.py 的“噪音区突破 30分”一样。10:00 到 15:30 每半小时看一次：价格高出噪音区和均价线就做多，低于就做空，否则空仓；15:59 全平。
 仓位让一天波动约 2%，最多 2 倍本金。
-【波段 QQQM】规则和 chart.py 的“过线四条平均”一样：RSI2 超跌、连跌 3 天、MACD 上零轴、站上 50 日线，每条占本金四分之一，15:51 调一次，能过夜。
+【波段 QQQM】规则和 chart.py 的“过线四条平均”一样：RSI2 超跌、连跌 3 天、MACD 上零轴、站上 50 日线，四条全中拿满 1.5 倍本金，15:51 调一次，能过夜。
 两套用同一个指数的两只基金，账不会混。账户里别的不碰。
+【账】模拟余额比真要投的多得多，所以本金不看账户余额，从 START 美元起，只按自己下的单（编号 ea- 开头）算盈亏，再扣模拟盘不收的借款利息和卖出规费。
 python3 daybot.py         跑完今天（中途断了重开就行，仓位以账户里的为准）
 python3 daybot.py look    只看现在的判断，不下单"""
 import json
@@ -19,7 +20,10 @@ BROKER = "https://paper-api.alpaca.markets/v2"  # 只有模拟盘。上真钱是
 DATA = "https://data.alpaca.markets/v2/stocks/bars"
 KEYS = Path(__file__).parent / "cache" / "alpaca.curl"
 SYMBOL, LOOK, RISK, CAP = "QQQ", 14, 0.02, 2.0
-SWING = "QQQM"
+SWING, SWING_CAP = "QQQM", 1.5
+START, SINCE = 10_000, "2026-12-23"  # 模拟真钱账户的本金和起算日
+LOAN, SELL_FEE = 0.0675, 3e-5  # Alpaca 普通账户借款年利率；卖出规费往多里算
+DAY_LIMIT = 3.8  # 白天两套合计不超过本金几倍，券商上限是 4
 NY = ZoneInfo("America/New_York")
 
 
@@ -113,13 +117,45 @@ def closes(now):
             return out
 
 
+def price_of(symbol):
+    return call("GET", f"{DATA.removesuffix('bars')}{symbol}/snapshot?feed=iex")["latestTrade"]["p"]
+
+
+def ledger():
+    """自己这本账：现金（借钱就是负的）和各有几股。每过一夜按欠款扣一天利息。"""
+    cash, have, after, day = float(START), {SYMBOL: 0, SWING: 0}, f"{SINCE}T00:00:00Z", None
+    fills = []
+    while True:
+        page = call("GET", f"{BROKER}/orders?{urlencode({'status': 'all', 'symbols': f'{SYMBOL},{SWING}', 'direction': 'asc', 'limit': 500, 'after': after})}")
+        fills += [o for o in page if o["client_order_id"].startswith("ea-") and float(o["filled_qty"])]
+        if len(page) < 500:
+            break
+        after = page[-1]["submitted_at"]
+    fills = sorted((datetime.fromisoformat(o["filled_at"][:19] + "+00:00").astimezone(NY).date(), o["symbol"], int(float(o["filled_qty"])) * (1 if o["side"] == "buy" else -1), float(o["filled_avg_price"])) for o in fills)
+    for date, symbol, qty, price in fills + [(datetime.now(NY).date(), SYMBOL, 0, 0.0)]:
+        cash += min(cash, 0) * LOAN / 360 * (date - (day or date)).days
+        cash -= qty * price + max(-qty, 0) * price * SELL_FEE
+        have[symbol] += qty
+        day = date
+    return cash, have
+
+
+def equity():
+    cash, have = ledger()
+    return cash + sum(n * price_of(s) for s, n in have.items() if n)
+
+
+def order(symbol, qty):
+    call("POST", f"{BROKER}/orders", {"symbol": symbol, "qty": str(abs(qty)), "side": "buy" if qty > 0 else "sell", "type": "market", "time_in_force": "day", "client_order_id": f"ea-{symbol}-{time.time_ns()}"})
+
+
 def rebalance(share, equity):
     """把 QQQM 调到本金的 share 倍；差不到一成就不动。"""
-    price = call("GET", f"{DATA.removesuffix('bars')}{SWING}/snapshot?feed=iex")["latestTrade"]["p"]
+    price = price_of(SWING)
     gap = int(equity * share / price) - held(SWING)
     if abs(gap) * price > 0.1 * equity:
         want = held(SWING) + gap
-        call("POST", f"{BROKER}/orders", {"symbol": SWING, "qty": str(abs(gap)), "side": "buy" if gap > 0 else "sell", "type": "market", "time_in_force": "day"})
+        order(SWING, gap)
         settle(want, SWING)
         print(f"{datetime.now(NY):%H:%M:%S} 波段调到 {want} 股", flush=True)
 
@@ -142,10 +178,10 @@ def move(way, shares):
     if (now > 0) - (now < 0) == way:
         return
     if now:
-        call("DELETE", f"{BROKER}/positions/{SYMBOL}")
+        order(SYMBOL, -now)
         settle(0)
-    if way:
-        call("POST", f"{BROKER}/orders", {"symbol": SYMBOL, "qty": str(shares), "side": "buy" if way > 0 else "sell", "type": "market", "time_in_force": "day"})
+    if way and shares:
+        order(SYMBOL, way * shares)
         settle(way * shares)
     print(f"{datetime.now(NY):%H:%M:%S} {'做多' if way > 0 else '做空' if way < 0 else '平仓'} {shares if way else ''}", flush=True)
 
@@ -186,8 +222,8 @@ def main(look):
         day = today_bars(open_, now) if now > open_ else {}
         m = min(int((now - open_).total_seconds() // 60) - 1, 389)
         if m < 0 or 0 not in day:
-            return print(f"还没开盘。昨天收盘时波段该拿 {vote(closes(now)):.0%}，现在 {held(SWING)} 股")
-        return print(f"日内判断 {decide(day, past, m)}，持仓 {held()} 股；波段该拿 {vote(closes(now) + [close_at(day, m)]):.0%}，现在 {held(SWING)} 股")
+            return print(f"还没开盘。昨天收盘时波段该拿 {vote(closes(now)) * SWING_CAP:.0%}，现在 {held(SWING)} 股")
+        return print(f"日内判断 {decide(day, past, m)}，持仓 {held()} 股；波段该拿 {vote(closes(now) + [close_at(day, m)]) * SWING_CAP:.0%}，现在 {held(SWING)} 股")
     if now < open_ + timedelta(minutes=29) and held():  # 日内的不该过夜，有就是昨天漏平的
         time.sleep(max((open_ + timedelta(seconds=5) - now).total_seconds(), 0))
         flat()
@@ -205,17 +241,19 @@ def main(look):
             if 0 not in day or max(day) < m - 5:
                 raise RuntimeError(f"行情只到第 {max(day, default=None)} 分钟，太旧，这次不动")
             if m == 380:
-                share = vote(closes(now) + [close_at(day, m)])
+                share = vote(closes(now) + [close_at(day, m)]) * SWING_CAP
                 print(f"{at:%H:%M} 波段该拿 {share:.0%}", flush=True)
-                rebalance(share, float(call("GET", f"{BROKER}/account")["equity"]))
+                rebalance(share, equity())
                 continue
             way = decide(day, past, m)
             print(f"{at:%H:%M} 价 {close_at(day, m)} 判断 {way}", flush=True)
-            equity = float(call("GET", f"{BROKER}/account")["equity"])
-            move(way, int(equity * size / close_at(day, m)))
+            money = equity()
+            room = DAY_LIMIT * money - abs(held(SWING)) * price_of(SWING)
+            move(way, int(max(min(money * size, room), 0) / close_at(day, m)))
         except Exception as e:  # 这次没做成，下个半点按账户实际仓位再来
             print(f"{datetime.now(NY):%H:%M:%S} 出错：{e}", flush=True)
-    print(f"收工，账户 {float(call('GET', f'{BROKER}/account')['equity']):,.0f} 美元，QQQ 剩 {held()} 股，QQQM {held(SWING)} 股", flush=True)
+    have = {k: held(k) for k in (SYMBOL, SWING)}
+    print(f"收工，这本账 {equity():,.0f} 美元（起始 {START:,}），{have}{'' if have == ledger()[1] else '，！！和账本对不上，有别的程序或人动过'}", flush=True)
 
 
 if __name__ == "__main__":
