@@ -14,7 +14,7 @@ import day
 import fx
 from options import stats
 
-PRE = 3.0
+PRE = 2.2  # 盘前 1.0/0.8bp、盘后 1.5bp 半个价差，平均约 1.1
 LATE = "--final" in sys.argv
 
 
