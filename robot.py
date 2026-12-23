@@ -3,11 +3,12 @@
 python robot.py              只看计划，不下单
 python robot.py go           开盘时下单，同一个月重复运行不会重复买
 python robot.py backtest     用真实 ETF 价格回测（2016 年起）
-登录信息由环境的网络代理加上，程序里没有。"""
+登录信息放在 cache/alpaca.curl（不进仓库）；没有这个文件就靠环境的网络代理加上。"""
 import json
 import subprocess
 import sys
 import time
+from pathlib import Path
 from urllib.parse import urlencode
 
 import numpy as np
@@ -22,11 +23,14 @@ FACTOR = {"MTUM": "动量", "VLUE": "便宜", "QUAL": "赚钱能力", "USMV": "�
 SAFE = {"IEF": 0.20, "GLD": 0.20}
 STOCKS, TOP = 0.60, 5
 NAMES = INDUSTRY | FACTOR | {"IEF": "国债", "GLD": "黄金"}
+KEYS = Path(__file__).parent / "cache" / "alpaca.curl"
 IGNORE = 0.01  # 差不到本金 1% 的不动
 
 
 def call(method, url, body=None):
     cmd = ["curl", "-sS", "-m", "40", "-X", method, "-w", "\n%{http_code}", url]
+    if KEYS.exists():
+        cmd += ["-K", str(KEYS)]
     if body is not None:
         cmd += ["-H", "Content-Type: application/json", "-d", json.dumps(body)]
     text, code = subprocess.run(cmd, capture_output=True, text=True, check=True).stdout.rsplit("\n", 1)
