@@ -146,6 +146,42 @@ class Test(unittest.TestCase):
         todo = robot.orders({"IEF": 0.2, "GLD": 0.2, "SMH": 0.06}, have, 10000)
         self.assertEqual(todo, [("GLD", "sell", {"notional": "1000.00"}), ("SPY", "sell", {"qty": "3.5"}), ("SMH", "buy", {"notional": "600.00"})])
 
+    def test_daybot_matches_backtest(self):
+        import day
+        import daybot
+        n, rng = 40, np.random.default_rng(1)
+        c = 100 * np.exp(np.cumsum(rng.normal(0, 0.0008, (n, 390)).ravel())).reshape(n, 390)
+        d = object.__new__(day.Day)
+        d.c, d.o = c, np.r_[100.0, c.ravel()[:-1]].reshape(n, 390)
+        d.h, d.l, d.v = np.maximum(d.o, c) * 1.0002, np.minimum(d.o, c) * 0.9998, rng.integers(1, 1000, (n, 390)).astype(float)
+        d.before, d.days = np.r_[np.nan, c[:-1, -1]], pd.bdate_range("2026-01-01", periods=n)
+        d.vwap = np.cumsum((d.h + d.l + c) / 3 * d.v, 1) / np.cumsum(d.v, 1)
+        d.vol = np.ones(n)
+        want = day.rules(d)["噪音区突破 30分"]
+        past = [{m: (d.o[i, m], d.h[i, m], d.l[i, m], c[i, m], d.v[i, m]) for m in range(390)} for i in range(n)]
+        got = np.array([[daybot.decide(past[i], past[:i], m) for m in range(29, 390, 30)] for i in range(20, n)])
+        np.testing.assert_array_equal(got, want[20:, 29::30])
+        self.assertEqual(set(np.unique(got)), {-1, 0, 1})
+
+    def test_daybot_flips_through_flat(self):
+        import daybot
+        log, state = [], {"qty": 10}
+
+        def call(method, url, body=None):
+            if method == "GET":
+                return [{"symbol": "SHY", "qty": "5"}] + ([{"symbol": "QQQ", "qty": str(state["qty"])}] if state["qty"] else [])
+            log.append((method, url.rsplit("/", 1)[1], body and body["side"]))
+            state["qty"] = 0 if method == "DELETE" else int(body["qty"]) * (1 if body["side"] == "buy" else -1)
+        old, daybot.call = daybot.call, call
+        try:
+            daybot.move(1, 7)  # 已经是多，不动
+            daybot.move(-1, 7)
+            daybot.move(0, 0)
+            daybot.move(0, 0)
+        finally:
+            daybot.call = old
+        self.assertEqual(log, [("DELETE", "QQQ", None), ("POST", "orders", "sell"), ("DELETE", "QQQ", None)])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -4,18 +4,15 @@ python robot.py              只看计划，不下单
 python robot.py go           开盘时下单，同一个月重复运行不会重复买
 python robot.py backtest     用真实 ETF 价格回测（2016 年起）
 登录信息放在 cache/alpaca.curl（不进仓库）；没有这个文件就靠环境的网络代理加上。"""
-import json
-import subprocess
 import sys
 import time
-from pathlib import Path
 from urllib.parse import urlencode
 
 import numpy as np
 import pandas as pd
 
-BROKER = "https://paper-api.alpaca.markets/v2"  # 只有模拟盘。上真钱是另一个地址，要先由用户决定
-DATA = "https://data.alpaca.markets/v2/stocks/bars"
+from daybot import BROKER, DATA, call
+
 INDUSTRY = {"SMH": "半导体", "IGV": "软件", "FDN": "互联网", "IYZ": "电信", "IBB": "生物科技", "XPH": "制药", "IHI": "医疗器械", "IHF": "医疗服务", "KRE": "地区银行",
             "KIE": "保险", "IAI": "券商", "XRT": "零售", "ITB": "建房", "XOP": "油气开采", "OIH": "油田服务", "XME": "采矿", "GDX": "金矿", "ITA": "军工航空", "IYT": "运输",
             "XLU": "公用事业", "XLP": "日用品", "IYR": "房地产", "XLB": "化工材料", "SLX": "钢铁", "PEJ": "休闲", "PBJ": "食品"}  # 都在 2006 年以前上市，不是看今天的涨幅挑的
@@ -23,20 +20,7 @@ FACTOR = {"MTUM": "动量", "VLUE": "便宜", "QUAL": "赚钱能力", "USMV": "�
 SAFE = {"IEF": 0.20, "GLD": 0.20}
 STOCKS, TOP = 0.60, 5
 NAMES = INDUSTRY | FACTOR | {"IEF": "国债", "GLD": "黄金"}
-KEYS = Path(__file__).parent / "cache" / "alpaca.curl"
 IGNORE = 0.01  # 差不到本金 1% 的不动
-
-
-def call(method, url, body=None):
-    cmd = ["curl", "-sS", "-m", "40", "-X", method, "-w", "\n%{http_code}", url]
-    if KEYS.exists():
-        cmd += ["-K", str(KEYS)]
-    if body is not None:
-        cmd += ["-H", "Content-Type: application/json", "-d", json.dumps(body)]
-    text, code = subprocess.run(cmd, capture_output=True, text=True, check=True).stdout.rsplit("\n", 1)
-    if not code.startswith("2"):
-        raise RuntimeError(f"{method} {url.split('?')[0]} 返回 {code}：{text[:300]}")
-    return json.loads(text) if text else None
 
 
 def closes(start):
