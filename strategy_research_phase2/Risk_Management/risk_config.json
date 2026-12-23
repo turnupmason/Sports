@@ -1,0 +1,31 @@
+{
+ "confirmed": false,
+ "confirmed_说明": "用户看过下面每一条、同意后改成 true，程序才肯开工。改之前只能跑 look（只看不下单）。",
+ "limits_说明": "enabled=false：超过只记录并报警，单子照下；true：超过就不下这一单，只拦新开仓和加仓，减仓平仓不拦。例外：bars_*、daily_bars_* 三条说的是行情本身不可信，启用后这一次看盘整个跳过，仓位原样不动，15:59 平日内不受影响。历史数字来自 Raw_Results/s1_orders_Bplus.parquet 和 s1_account_Bplus_修正版.csv（2016-02 至 2026-12，修正后的 B+ 回放）。",
+ "limits": {
+  "clock_skew_seconds": {"enabled": false, "value": 2, "why": "机器人在每分钟走完后 3 秒看盘。本机钟快 3 秒以上就会用到没走完的那根线，留 1 秒余地取 2。"},
+  "bars_behind_minutes": {"enabled": false, "value": 2, "why": "冻结版落后超过 5 分钟才不做；这里提前到 2 分钟报警。免费行情会偶尔晚一两根，所以不取 0。"},
+  "bars_missing_minutes": {"enabled": false, "value": 5, "why": "QQQ 全市场分钟线 10 年只缺过 9 分钟（第一阶段审计 L7），一天缺 5 根以上肯定不正常。"},
+  "daily_bars_missing_days": {"enabled": false, "value": 0, "why": "波段四条规则都要用昨天收盘价，缺一天投票就可能错。"},
+  "quote_age_seconds": {"enabled": false, "value": {"TQQQ": 120, "QQQM": 900, "SGOV": 900}, "why": "超过这么久没有新成交也没有新报价，当作停牌或行情断了。TQQQ 2025 年起 99.9% 的分钟都有成交；QQQM、SGOV 在 IEX 一家交易所较稀，放宽。没有拿 IEX 实际数据量过，先只观察。"},
+  "asset_status": {"enabled": false, "value": true, "why": "券商标记不可交易；做空时标记不可借或不是容易借（难借的要先申请借券并付费，机器人没做这个流程）。"},
+  "max_order_equity": {"enabled": false, "value": 1.6, "why": "单笔最多几倍本金。规则最大一笔是波段从空仓到满仓 1.5 倍；历史最大 1.11 倍。"},
+  "max_orders_per_day": {"enabled": false, "value": 45, "why": "历史最多一天 42 单，99.9% 的日子不超过 38 单。"},
+  "max_exposure": {"enabled": false, "value": 2.45, "why": "（QQQM＋3×TQQQ）÷本金。规则说 1.9 倍，但 15:51 波段加仓时日内还没平，历史上到过 2.40（见 README 缺陷 3）。想严守 1.9，改成 1.95 并启用；代价是 15:51 波段有时少买，15:59 会补。"},
+  "margin_use": {"enabled": false, "value": 1.0, "why": "按下面 margin 的比例，占用的保证金÷本金。超过 1 就是保证金不够，真账户会拒单或追缴。"},
+  "buying_power": {"enabled": false, "value": 1.0, "why": "这一单要的保证金 ÷（券商给的购买力÷倍数）。Alpaca 员工的说法：杠杆 ETF 要把购买力先除以倍数再算。"},
+  "day_loss": {"enabled": false, "value": 0.06, "why": "净值比上个交易日少 6%。历史最差一天 -5.2%；第一阶段审计 F07 也建议 6%。"},
+  "day_gain": {"enabled": false, "value": 0.13, "why": "净值比上个交易日多 13%。历史最好一天 +12.7%。涨太多多半是账算错了，比如拆股没换算。"}
+ },
+ "margin_说明": "占用保证金＝市值×比例。initial 是开仓要的，maintenance 是拿着要的。运行时再和券商 /assets 给的 margin_requirement_long/short 比，取高的。出处见 Alpaca_Rules.md。",
+ "short_price_buffer": 1.03,
+ "short_price_buffer_why": "Alpaca 给市价做空单估值时按卖一价加 3%。",
+ "short_floor_per_share": 5.0,
+ "short_floor_per_share_why": "Alpaca：股价 5 美元以上的空头，维持保证金至少每股 5 美元。",
+ "margin": {
+  "QQQ":  {"long": {"initial": 0.50, "maintenance": 0.30}, "short": {"initial": 0.50, "maintenance": 0.30}, "why": "Reg T 初始 50%；Alpaca 表：普通股票多 30%、空 30%。机器人现在不买 QQQ，留着算旧账。"},
+  "QQQM": {"long": {"initial": 0.50, "maintenance": 0.30}, "short": {"initial": 0.50, "maintenance": 0.30}, "why": "同 QQQ，不带杠杆。"},
+  "SGOV": {"long": {"initial": 0.50, "maintenance": 0.30}, "short": {"initial": 0.50, "maintenance": 0.30}, "why": "没查到短债 ETF 的单独规定，按普通股票算。"},
+  "TQQQ": {"long": {"initial": 0.75, "maintenance": 0.75}, "short": {"initial": 0.90, "maintenance": 0.90}, "why": "多：Alpaca 表写明三倍 ETF 75%。空：Alpaca 表没单列，按 FINRA 规则 30%×3＝90%。初始不能比维持低，所以取一样。员工 2024 年在论坛说过 TQQQ 要 100%，上真钱前看 /assets 的实际值。"}
+ }
+}

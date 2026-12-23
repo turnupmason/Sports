@@ -33,12 +33,13 @@ def grid(d, days, half):
     m = d.index.hour * 60 + d.index.minute - 570
     t = {k: pd.Series(d[k].to_numpy(), [V1.naive(d.index), m]).unstack().reindex(index=days, columns=range(390)) for k in "ocv"}
     bars = t["c"].notna().sum(axis=1).to_numpy()
-    t["c"][half] = t["c"][half].where(np.arange(390) < 210)
+    t["c"].iloc[half, 210:] = np.nan
     c = t["c"].ffill(axis=1)
-    c = c.bfill(axis=1).to_numpy().copy()
+    lead = c.iloc[:, -1].ffill().shift().to_numpy()  # 开盘后还没成交的分钟，用上一天最后的价，不许往后看
+    c = np.where(c.isna() & (bars > 0)[:, None], lead[:, None], c)
     o = t["o"].bfill(axis=1).to_numpy().copy()
     o[np.isnan(o)] = c[np.isnan(o)]
-    return o, c, t["v"].fillna(0).to_numpy(), bars
+    return o, c, t["v"].fillna(0).to_numpy().copy(), bars
 
 
 def daily(sym):
@@ -46,9 +47,9 @@ def daily(sym):
 
 
 def paid(sym, days):
-    x = [(a["ex_date"], a["rate"] + 0.0) for a in acts()["cash_dividend"] if a["symbol"] == sym]
-    s = pd.Series([r for _, r in x], pd.to_datetime([d for d, _ in x]), dtype=float).groupby(level=0).sum()
-    return s.reindex(days).fillna(0).to_numpy()
+    x = {(a["ex_date"], a["rate"] + 0.0, a["special"]) for a in acts()["cash_dividend"] if a["symbol"] == sym}  # 去重：2022-09-19 QQQ 同一笔分红在源数据里记了两次
+    s = pd.Series([r for _, r, _ in x], pd.to_datetime([d for d, _, _ in x]), dtype=float).groupby(level=0).sum()
+    return s.reindex(days).fillna(0).to_numpy().copy()
 
 
 def factor(sym, days):
@@ -61,8 +62,8 @@ def factor(sym, days):
     return f
 
 
-def build():
-    """整理全部行情。QQQM 上市前用 QQQ 按上市日比价折算、SGOV 上市前用 BIL 折算（都是代理，real 列标出哪天起是真的）。"""
+def build(real=True):
+    """整理全部行情。real=False：QQQM、SGOV 全程用代理，用来量代理和真货差多少。QQQM 上市前用 QQQ 按上市日比价折算、SGOV 上市前用 BIL 折算（都是代理，real 列标出哪天起是真的）。"""
     q = V1.market("QQQ")
     days, half = q.days, q.half
     out = {"days": days, "half": half, "QQQ": {"o": q.o, "c": q.c, "v": q.v, "close": q.close, "div": paid("QQQ", days), "bars": q.bars}}
@@ -81,12 +82,13 @@ def build():
             g = factor("BIL", days)
             po, pc, pcl, pdv = po / g[:, None], pc / g[:, None], daily("BIL").reindex(days).to_numpy() / g, paid("BIL", days) / g
         k = close[first] / pcl[first]
+        first = first if real else len(days)
         for a, b, w in ((o, po, k), (c, pc, k), (v, pv, 1)):
             a[:first] = b[:first] * w
         close[:first], div[:first] = pcl[:first] * k, pdv[:first] * k
-        for a in (o, c):  # 整天没分钟行情的日子用收盘价垫
+        for a in (o, c):  # 整天没分钟行情的日子用前一天收盘价垫
             bad = np.isnan(a)
-            a[bad] = np.broadcast_to(close[:, None], a.shape)[bad]
+            a[bad] = np.broadcast_to(pd.Series(close).shift().bfill().to_numpy()[:, None], a.shape)[bad]
         out[sym] = {"o": o, "c": c, "v": v, "close": close, "div": div, "bars": bars, "first": first}
     return out
 
@@ -218,7 +220,7 @@ def walk(money, act, way, at, size, nxt, w, oI, cI, vI, oS, cS, vS, oB, cB, vB, 
                     else:
                         qB += d; sB -= d * px; r[10] += abs(d) * px
                     if L < nlog:
-                        log[L] = (i, m, sym, d, px, slip, fe, cash, now + d, eq)
+                        log[L] = (float(i), float(m), float(sym), d, px, slip, fe, cash, now + d, eq)
                     L += 1
             # ③ 估值
             pI, pS, pB = cI[i, m], cS[i, m], cB[i, m]
@@ -230,7 +232,9 @@ def walk(money, act, way, at, size, nxt, w, oI, cI, vI, oS, cS, vS, oB, cB, vB, 
             # ④ 判断、下单
             if not act[i]:
                 continue
-            if k < K and m == at[k]:
+            if k < K and m == at[k] and np.isnan(way[i, k]):
+                k += 1  # 行情停了 5 分钟以上，这次不动（和机器人一致）
+            elif k < K and m == at[k]:
                 eq = v
                 if first:
                     first = False
@@ -282,6 +286,8 @@ class Desk:
         self.rf = rf.reindex(self.days, method="ffill").shift().bfill() / 100 / 252
         self.gap = np.r_[0, np.diff(self.days.values).astype("timedelta64[D]").astype(float)]
         self.way = self.s.way()
+        v = np.where(self.D["QQQ"]["v"] > 0, np.arange(390.0), np.nan)
+        self.stale = ~(np.arange(390) - pd.DataFrame(v).ffill(axis=1).to_numpy() <= 5) & self.s.full[:, None]  # 最近一根 QQQ 行情早于 5 分钟前
 
     def run(self, way=None, w=None, trade="TQQQ", swing="QQQM", idle="SGOV", bills=True, intraday=True, size=None, nxt=None, at=DEC, start=START, end=END, money=None, lots=True,
             mult=1.5, cap=1.9, loan=None, bp=None, fee=None, band=.1, delay=0, part=0.0, thr=0.0, edge=False, dd=(0.0, 0.0, 1.0), log=False):
@@ -296,9 +302,11 @@ class Desk:
         money = float(money or CFG["initial_capital"])
         gap = self.gap[k].copy()
         gap[0] = 0
-        o, L, n = walk(money, self.s.full[k], np.nan_to_num(way[k]).astype(float) * z, np.asarray(at), size[k].astype(float) * z, nxt[k].astype(float) * z, (self.s.w if w is None else w)[k].astype(float),
+        go = np.nan_to_num(way[k]).astype(float) * z
+        go[self.stale[k][:, np.asarray(at)]] = np.nan
+        o, L, n = walk(money, self.s.full[k], go, np.asarray(at), size[k].astype(float) * z, nxt[k].astype(float) * z, (self.s.w if w is None else w)[k].astype(float),
                        X(trade, "o"), X(trade, "c"), X(trade, "v"), X(swing, "o"), X(swing, "c"), X(swing, "v"), X(idle, "o"), X(idle, "c"), X(idle, "v"), X(swing, "close"), X(idle, "close"), X(swing, "div"), X(idle, "div"),
-                       gap, times, marg, bills, float(mult), float(cap), c["loan_rate"] if loan is None else loan, bp[trade] * 1e-4, bp[swing] * 1e-4, bp[idle] * 1e-4, c["sell_fee"] if fee is None else fee, float(band), lots, int(delay), float(part), float(thr), bool(edge), *map(float, dd), 400_000 if log else 1)
+                       gap, times, marg, bills, float(mult), float(cap), c["loan_rate"] if loan is None else loan, *(bp.get(z, 1.0) * 1e-4 for z in (trade, swing, idle)), c["sell_fee"] if fee is None else fee, float(band), lots, int(delay), float(part), float(thr), bool(edge), *map(float, dd), 400_000 if log else 1)
         T = pd.DataFrame(o, self.days[k], OUT)
         T["r"] = T.nav / T.nav.shift().fillna(money) - 1
         if not log:
