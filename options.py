@@ -26,6 +26,9 @@ SETS = {
 }
 
 
+TODAY = ["铁鹰0.5/1.5", "卖认购价差1/2"]  # 当天到期的，2025 年 6 月以前每条腿 0.02 美元成本后 α 的 t 超过 2 的全部
+
+
 def paid(cp, spot, k):
     return np.maximum(spot - k, 0) if cp == "C" else np.maximum(k - spot, 0)
 
