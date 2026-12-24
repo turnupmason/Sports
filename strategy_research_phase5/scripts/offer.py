@@ -13,8 +13,9 @@ YR = lambda r: (1 + r).groupby(r.index.year).prod() - 1
 G16 = lambda r: (1 + r).prod() ** (252 / len(r)) - 1
 
 
-def cell(n):
-    c, cap = PICK[n]; o = KW | dict(day=cap) | (dict(share=c + (1 - c) * ALL) if c else {})
+def cell(c, cap):
+    """c：底仓几成；会变的话给一对（引擎日历上的数组，纳指日历上的序列）。"""
+    ce, c = c if isinstance(c, tuple) else (c, c); o = KW | dict(day=cap) | (dict(share=ce + (1 - ce) * ALL) if np.any(ce) else {})
     T, L = run(**o, log=True); m, tax, b, f = L_(T), two_books(T, L), T.nav.shift().fillna(MONEY), rf.reindex(T.index)
     q = pd.Series(E.px("QQQ")["close"], days); q = ((q + E.px("QQQ")["div"]) / q.shift() - 1).reindex(T.index)
     x = legs(T, L); w = x.attrs["波段倍数"]; x = x.div(b, axis=0); s = x.波段 + T.利息 / b; own = split(s, w, q, f)[1]
@@ -26,7 +27,7 @@ def cell(n):
 
 if __name__ == "__main__":
     nav, at = held((.24,)); r0 = nav.pct_change().fillna(nav.iloc[0] / MONEY - 1); q = pd.concat([MOVE[A:Z], r0])["2011":]; y0 = YR(q); dd = lambda r: (1 - (1 + r).cumprod() / (1 + r).cumprod().cummax()).max()
-    with ProcessPoolExecutor(3) as ex: got = dict(zip(PICK, ex.map(cell, PICK)))
+    with ProcessPoolExecutor(3) as ex: got = dict(zip(PICK, ex.map(cell, *zip(*PICK.values()))))
     rows, Y, D = [{"": "买 QQQ 放着", "每年": cagr(r0), "税后": at[.24], "打折后税后": at[.24], "盘中最深跌": .364, "十六年每年（1bp）": G16(q), "十六年收盘最深跌": dd(q), "亏的年数": (y0 < 0).sum(), "最差一年": y0.min()}], {"买 QQQ 放着": y0}, {"买 QQQ 放着": q}
     for n, (m, (a, b)) in got.items():
         u, v = YR(a), YR(b); Y[n], Y[n + "（日内 0.5bp）"], D[n] = u, v, b
