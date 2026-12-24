@@ -16,8 +16,8 @@ OUT = ["nav", "最低", "最高", "利息", "分红", "滑点", "规费", "成�
 
 
 @nb.njit(cache=True, nogil=True)
-def walk(money, act, inv, bond, way, at, size, nxt, w, f, O, C, V, CL, DV, RT, gap, ix, bp, fee, loan, thr, swing, cap, vcap, marg, ts, band, cash_only, nlog, topup, late):
-    """ix：五个格子各是哪只。inv[天]：这天做空改买反向基金。bond[天]：这天收盘后短债换成国债。ts：波段那只是几倍。
+def walk(money, act, inv, bond, way, at, size, nxt, w, f, O, C, V, CL, DV, RT, gap, ix, bp, fee, loan, thr, swing, cap, vcap, marg, ts, band, cash_only, nlog, topup, late, tm):
+    """tm：日内那只是几倍（TQQQ 3，QQQ 1）。ix：五个格子各是哪只。inv[天]：这天做空改买反向基金。bond[天]：这天收盘后短债换成国债。ts：波段那只是几倍。
     cap：等效倍数上限；vcap：占用额度上限，日内每块算 marg 块。cash_only：钱不够就少买，绝不透支。topup：月末国债借钱补满 1 倍。late：波段和短债等到 15:59 才调。"""
     n, K = len(act), len(at)
     out, log, L = np.zeros((n, 17)), np.zeros((nlog, 7)), 0
@@ -72,13 +72,15 @@ def walk(money, act, inv, bond, way, at, size, nxt, w, f, O, C, V, CL, DV, RT, g
                 v += q[a] * P[a] if q[a] != 0 else 0.0
             if act[i] or m < 210:
                 lo, hi = min(lo, v), max(hi, v)
-                r[8] = max(r[8], ((q[0] * P[0] + abs(q[1]) * P[1]) * 3 + q[2] * P[2] * ts) / v)
+                r[8] = max(r[8], ((q[0] * P[0] + abs(q[1]) * P[1]) * tm + q[2] * P[2] * ts) / v)
                 r[12] += q[1] > 0
                 top = max(top, v)
                 r[14] = max(r[14], 1 - v / top)
                 calm = (q[2] * P[2]) * (.5 if ts == 1 else .75) + (q[3] * P[3] + q[4] * P[4]) * .5
                 keep = (q[2] * P[2]) * (.3 if ts == 1 else .75) + (q[3] * P[3] + q[4] * P[4]) * .3
                 hot = q[0] * P[0] * .75 + (q[1] * P[1] * .75 if q[1] > 0 else -q[1] * P[1])
+                if tm == 1:
+                    hot = (q[0] * P[0] + abs(q[1]) * P[1]) * .3
                 r[15], r[16] = max(r[15], (calm + hot) / v), max(r[16], (keep + hot) / v)
             prot = prot and (q[0] != 0 or q[1] != 0)
             if not act[i]:
@@ -98,7 +100,7 @@ def walk(money, act, inv, bond, way, at, size, nxt, w, f, O, C, V, CL, DV, RT, g
                                     o[z] = O[ix[z], i, j]
                                     break
                         ready = True
-                        u = min(min(Ev * size[i], max(cap * Ev - sv * ts, 0.0)) / 3, max(vcap * Ev - sv - max(bills - vcap * (1 - f) * v, 0.0), 0.0) / marg)
+                        u = min(min(Ev * size[i], max(cap * Ev - sv * ts, 0.0)) / tm, max(vcap * Ev - sv - max(bills - vcap * (1 - f) * v, 0.0), 0.0) / marg)
                         full[0], full[1] = u / o[0], u / (o[1] if short else o[0])
                     h = (q[0] + d[0]) / full[0] if full[0] > 0 else 0.0
                     h -= abs(q[1] + d[1]) / full[1] if full[1] > 0 else 0.0
@@ -128,7 +130,7 @@ def walk(money, act, inv, bond, way, at, size, nxt, w, f, O, C, V, CL, DV, RT, g
                 if abs(want - h) * P[2] * ts <= band * Ev:
                     want = h
                 y = want * P[2]
-                need = f * marg * min(nxt[i], max(cap - y * ts / Ev, 0.0)) / 3
+                need = f * marg * min(nxt[i], max(cap - y * ts / Ev, 0.0)) / tm
                 sp = max(min(1.0 if topup and bond[i] else .98 - y / v, vcap - y / v - need), 0.0)
                 b, c = (4, 3) if bond[i] else (3, 4)
                 hB = q[b] + d[b]
@@ -168,12 +170,12 @@ def window(sym_days=days, last=5):
 NAMES = ("TQQQ", "SQQQ", "QQQM", "SGOV", "IEF", "TLT", "QQQ")
 
 
-def run(f=1.0, thr=.4, inv=False, bond=None, roth=False, s=1.0, topup=False, loan=None, late=False, tilt=None, bp=None, start=FULL, end=END, money=MONEY, log=False, day=None, share=None):
-    """day：白天合计最多几倍，None 就是 1.9×s，波段和过夜不受它管。share：波段直接指定每天几倍（一个数或每天一个），不看四条规则。inv：做空改买 SQQQ（True 天天，或每天一个真假）。bond：None 或 "IEF"、"TLT"。roth：不借钱、不做空、波段用 TQQQ。s：日内风险、波段、总上限一起放大几倍，保证金额度不跟着放。topup：月末国债借钱补到 1 倍。tilt：每天日内仓乘几，上限照旧 2 倍。"""
+def run(f=1.0, thr=.4, inv=False, bond=None, roth=False, s=1.0, topup=False, loan=None, late=False, tilt=None, bp=None, start=FULL, end=END, money=MONEY, log=False, day=None, share=None, lim=(1.9, 2.0), fund="TQQQ", way=None):
+    """way：原始方向（天 × 时刻），None 就是在用的。fund：日内买卖哪只，TQQQ 或 QQQ。day：白天合计最多几倍，None 就是 1.9×s，波段和过夜不受它管。share：波段直接指定每天几倍（一个数或每天一个），不看四条规则。lim：（额度上限，日内一块算几块）；(3.0, 10/3) 就是全部维持保证金不过净值九成（TQQQ 按 100%、别的按 30%）。inv：做空改买 SQQQ（True 天天，或每天一个真假）。bond：None 或 "IEF"、"TLT"。roth：不借钱、不做空、波段用 TQQQ。s：日内风险、波段、总上限一起放大几倍，保证金额度不跟着放。topup：月末国债借钱补到 1 倍。tilt：每天日内仓乘几，上限照旧 2 倍。"""
     k = np.asarray((days >= start) & (days <= end))
     j = {s: a for a, s in enumerate(NAMES)}
     g = M.signals("QQQ")
-    W = M.way(g["base"])[k]
+    W = M.way(g["base"] if way is None else way)[k]
     W[g["stale"][k][:, np.arange(len(M.DEC))]] = np.nan
     sw = np.where(g["stale380"], np.nan, g["rules"].mean(1))[k]
     if share is not None:
@@ -183,9 +185,9 @@ def run(f=1.0, thr=.4, inv=False, bond=None, roth=False, s=1.0, topup=False, loa
     iv = np.broadcast_to(inv or roth, len(days))[k].astype(np.bool_)
     bd = window()[k] if bond else np.zeros(k.sum(), np.bool_)
     cc = M.CFG["costs"]
-    ix = np.array([j["TQQQ"], j["SQQQ"], j["TQQQ" if roth else "QQQM"], j["SGOV"], j[bond or "IEF"]])
+    ix = np.array([j[fund], j["SQQQ"], j["TQQQ" if roth else "QQQM"], j["SGOV"], j[bond or "IEF"]])
     o, lg = walk(money, ~half[k], iv, bd, W, M.DEC, np.minimum(g["size"] * (1 if tilt is None else tilt), 2.0)[k] * s, g["nxt"][k] * s, sw, float(f), O, C, V, CL, DV, RT, gap, ix, E.costs(bp or BP, NAMES), float(cc["sell_fee"]), float(loan or cc["loan_rate"]),
-                 float(thr), 1.5 * s, day or 1.9 * s, 1.0 if roth else 1.9, 1.0 if roth else 2.0, 3.0 if roth else 1.0, .1, bool(roth), 400_000 if log else 1, bool(topup), bool(late))
+                 float(thr), 1.5 * s, day or 1.9 * s, *((1.0, 1.0) if roth else lim), 3.0 if roth else 1.0, .1, bool(roth), 400_000 if log else 1, bool(topup), bool(late), 3.0 if fund == "TQQQ" else 1.0)
     T = pd.DataFrame(o, days[k], OUT)
     T["r"] = T.nav / T.nav.shift().fillna(money) - 1
     T.attrs["money"] = money

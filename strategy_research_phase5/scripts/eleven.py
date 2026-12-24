@@ -49,6 +49,12 @@ if __name__ == "__main__":
             rows.append({"": n, **s, "日内赚": d.mean() * 252, "赢 QQQ 年数": (y > yq).sum()}); yy[n] = y
     t = pd.DataFrame(rows).set_index(""); t.to_csv(RES / "十一乙.csv", encoding="utf-8-sig"); print(a, "至", z); print(t.round(3).to_string())
     y = pd.DataFrame(yy); y.to_csv(RES / "十一甲_逐年.csv", encoding="utf-8-sig"); print(y.round(3).T.to_string())
+    # 接上 2016–2026 的引擎成绩（八甲_逐年.csv）：十六年里几年赢 QQQ
+    b8 = pd.read_csv(RES / "八甲_逐年.csv", index_col=0); q16 = pd.concat([yq[yq.index > 2010], b8["买 QQQ 放着"]]); rows = [{"": "买 QQQ 放着", "十六年每年": q16.add(1).prod() ** (1 / 15.93) - 1, "亏的年数": (q16 < 0).sum(), "最差一年": q16.min()}]
+    for c, k in ((0, "新组合 G（0）"), (.25, "底仓 25%"), (.5, "底仓 50%"), (.75, "底仓 75%"), (1.0, "七甲（100%）")):
+        for lab in ("", "（日内成本按实测 0.5bp）"):
+            v = yy[f"底仓 {c:.0%}{lab}"]; v = pd.concat([v[v.index > 2010], b8[k]]); rows.append({"": f"底仓 {c:.0%}{lab}", "十六年每年": v.add(1).prod() ** (1 / 15.93) - 1, "赢 QQQ 年数": (v > q16).sum(), "亏的年数": (v < 0).sum(), "最差一年": v.min()})
+    y16 = pd.DataFrame(rows); y16.to_csv(RES / "十一乙_十六年.csv", index=False, encoding="utf-8-sig"); print(y16.round(4).to_string())
     # 日内这条接上新年份，重过一遍“留得住”
     net = pd.concat([(old.份 * (old.毛 - old.换 * 1e-4))[:"2015"], (real.份 * (real.毛 - real.换 * 1e-4))["2016":]]); k = keeps(net); print("日内 2010-11 至 2026，每边 1 个基点", {a: (round(b, 3) if not isinstance(b, bool) else b) for a, b in k.items()}, "夏普", round(sh(net), 2), "t", round(sh(net) * (len(net) / 252) ** .5, 2))
     pd.DataFrame([k | {"夏普": sh(net)}]).to_csv(RES / "十一甲.csv", index=False, encoding="utf-8-sig")

@@ -48,20 +48,30 @@ def grid(sym, tz, op, T):
     return out
 
 
-def rule(r, T):
-    """在用的日内规则，一天 T 分钟。→ 每天毛、换手（占净值），满仓最多 2 倍。"""
+def state(r, T, look=14, wide=1.0, vwap=True):
+    """→ 每 5 分钟的原始方向（天 × 时刻），和每天该给的份量。look 回看几天，wide 边界几倍，vwap 破均价线走不走。"""
     c, full, n = r["c"], r["full"], len(r["days"]); at = np.arange(29, T - 5, 5)
     o0 = pd.DataFrame(r["O"]).bfill(axis=1).to_numpy()[:, 0]; ix = np.flatnonzero(full); cl = pd.Series(np.where(full, c[:, -1], np.nan))
     before = cl.shift().ffill().to_numpy(); before = np.where(np.isnan(before), o0, before)
-    mv = pd.DataFrame(np.abs(c / o0[:, None] - 1)[ix]).rolling(14).mean().to_numpy().astype(np.float32); vv = pd.Series(c[ix, -1]).pct_change().rolling(14).std().to_numpy()
+    mv = pd.DataFrame(np.abs(c / o0[:, None] - 1)[ix]).rolling(look).mean().to_numpy().astype(np.float32); vv = pd.Series(c[ix, -1]).pct_change().rolling(14).std().to_numpy()
     last = np.searchsorted(ix, np.arange(n)) - 1; nz, vol = np.full((n, T), np.nan, np.float32), np.full(n, np.nan); nz[last >= 0] = mv[last[last >= 0]]; vol[last >= 0] = vv[last[last >= 0]]
     v = r["got"] * 1.0; vw = np.cumsum((r["h"] + r["l"] + c) / 3 * v, 1) / np.maximum(np.cumsum(v, 1), 1)
-    up, dn = np.maximum(o0, before)[:, None] * (1 + nz[:, at]), np.minimum(o0, before)[:, None] * (1 - nz[:, at])
+    up, dn = np.maximum(o0, before)[:, None] * (1 + wide * nz[:, at]), np.minimum(o0, before)[:, None] * (1 - wide * nz[:, at])
+    if vwap: hi, lo = np.maximum(up, vw[:, at]), np.minimum(dn, vw[:, at])
+    else: hi, lo = up, dn
     with np.errstate(invalid="ignore"):
-        s = np.where(c[:, at] > np.maximum(up, vw[:, at]), 1.0, np.where(c[:, at] < np.minimum(dn, vw[:, at]), -1.0, 0.0))
-    s[~full] = 0; W = M.way(s).copy(); old = np.arange(T) - pd.DataFrame(np.where(r["got"], np.arange(float(T)), np.nan)).ffill(axis=1).to_numpy(); W[~(old[:, at] <= 5)] = np.nan
-    size = np.nan_to_num(np.minimum(.02 / vol, 2.0)); g, t = walkT(W, at, r["O"], c, .4)
-    k = full & (np.arange(n) >= 15)
+        s = np.where(c[:, at] > hi, 1.0, np.where(c[:, at] < lo, -1.0, 0.0))
+    s[~full] = 0
+    return s, np.nan_to_num(np.minimum(.02 / vol, 2.0))
+
+
+def rule(r, T, thr=.4, six=True, fixed=None, agree=None, **o):
+    """在用的日内规则，一天 T 分钟。→ 每天毛、换手（占净值），满仓最多 2 倍。agree：另一个指数同一时刻的方向，不一样就空着。"""
+    s, size = state(r, T, **o); at = np.arange(29, T - 5, 5); full, n = r["full"], len(r["days"])
+    if agree is not None: s = np.where(s == agree, s, 0.0)
+    W = (M.way(s) if six else s[:, np.arange(len(at)) // 6 * 6]).copy(); old = np.arange(T) - pd.DataFrame(np.where(r["got"], np.arange(float(T)), np.nan)).ffill(axis=1).to_numpy(); W[~(old[:, at] <= 5)] = np.nan
+    if fixed: size = np.where(size > 0, fixed, 0.0)
+    g, t = walkT(W, at, r["O"], r["c"], thr); k = full & (np.arange(n) >= 15)
     return pd.DataFrame({"毛": g * size, "换": t * size}, r["days"])[k]
 
 
@@ -104,3 +114,10 @@ if __name__ == "__main__":
         rows.append({"市场": n, "天": len(x), "不算成本每年": x.毛.mean() * 252, "不算成本夏普": sh(x.毛), "不算成本 t": T_(x.毛), "扣 1bp 夏普": sh(e), "扣 2bp 夏普": sh(x.毛 - x.换 * 2e-4), "2010–2018 扣 1bp": sh(e[:"2018"]), "2019–2025 扣 1bp": sh(e["2019":]), "为正的年份": (y > 0).mean(), "每天换手": x.换.mean(), "和纳指日内相关": np.corrcoef(x.毛[jj], p.毛[jj])[0, 1]})
     t = pd.DataFrame(rows); t.to_csv(RES / "十一戊.csv", index=False, encoding="utf-8-sig"); print(t.round(3).to_string()); print("不算成本为正", (t.不算成本夏普 > 0).sum(), "/", len(t), "平均 t", round(t["不算成本 t"].mean(), 2))
     y = pd.DataFrame(yr); y.to_csv(RES / "十一戊_逐年.csv", encoding="utf-8-sig"); print(y.round(3).to_string())
+    # 旁证（看完上面以后加的，不算及格线）：合起来有多大把握；恒生换不同成本
+    g = {n: x for n, x in got}; asia, eu = ["日经 225", "恒生", "澳洲 200"], ["德国 DAX", "法国 CAC 40", "欧洲斯托克 50", "英国富时 100"]; rows = []
+    for lab, c in (("八个等权", list(MK)), ("美国以外七个", asia + eu), ("亚太三个", asia), ("欧洲四个", eu)):
+        x = pd.DataFrame({n: g[n].毛 for n in c}).mean(axis=1).dropna(); rows.append({"": lab + "（不算成本）", "每年": x.mean() * 252, "夏普": sh(x), "t": T_(x), "2010–2018 夏普": sh(x[:"2018"]), "2019–2025 夏普": sh(x["2019":])})
+    for bp in (.5, .7, 1, 1.5, 2):
+        x = g["恒生"].毛 - g["恒生"].换 * bp * 1e-4; rows.append({"": f"恒生，每边 {bp} 个基点", "每年": x.mean() * 252, "夏普": sh(x), "t": T_(x), "2010–2018 夏普": sh(x[:"2018"]), "2019–2025 夏普": sh(x["2019":])})
+    z = pd.DataFrame(rows); z.to_csv(RES / "十一戊_旁证.csv", index=False, encoding="utf-8-sig"); print(z.round(3).to_string())
