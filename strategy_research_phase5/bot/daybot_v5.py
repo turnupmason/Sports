@@ -8,7 +8,7 @@
 账户里别的不碰。
 【保险单】手里有日内仓，就在券商那边挂一张等量的收盘竞价平仓单；程序死在半路，券商 16:00 也会替它平掉，不带着杠杆过夜。每次动手前先撤，15:45 撤掉不再挂（15:50 以后券商不收也不好撤）。
 【漏平】15:59 没平掉、或者中途死机过了收盘才重开，就在盘后用限价单接着平，试到 19:55。
-【账】从 START 美元起，只按自己下的单（编号 ea- 开头）算盈亏，再扣模拟盘不收的借款利息和卖出规费，加上模拟盘不发的分红。两套合计最多 1.9 倍本金（券商给 4 倍也不用满，回撤小得多）。
+【账】从 START 美元起，只按自己下的单（编号 ea- 开头）算盈亏，再扣模拟盘不收的借款利息和卖出规费，加上模拟盘不发的分红。两套合计最多 DAY_CAP 倍本金（券商给 4 倍也不用满，回撤小得多）。
 python3 daybot.py         跑完今天（中途断了重开就行，仓位以账户里的为准）
 python3 daybot.py look    只看现在的判断，不下单"""
 import fcntl
@@ -30,6 +30,7 @@ SYMBOL, LOOK, RISK, CAP = "QQQ", 14, 0.02, 2.0
 TRADE, TIMES = "TQQQ", 3  # 日内实际买卖的基金和它的倍数
 INVERSE = "SQQQ"  # 借不到券时做空的替身
 SWING, SWING_CAP = "QQQM", 1.5
+BASE, DAY_CAP = 0.0, 1.9  # QQQM 里一直拿着不卖的占本金几成（波段四条只管剩下的）；白天合计最多几倍。这两个数要用户点头才改
 KEEP = 0.4  # 日内差不到满仓几成就不动
 BILLS, BONDS = "SGOV", "IEF"
 OURS = (SYMBOL, TRADE, INVERSE, SWING, BILLS, BONDS)  # QQQ 是 2026-12-23 那天用过的，账里要算
@@ -138,7 +139,7 @@ def price_of(symbol):
 
 def full_size(money, size):
     """今天日内满仓几股 {代码: 股数}：按今天开盘价定，免得跟着价格零碎买卖。有 INVERSE 就表示今天做空改买它。"""
-    risk = min(min(money * size, max(most() * money - worth(SWING), 0)) / TIMES, room(money, TRADE))
+    risk = min(min(money * size, max(cap() * money - worth(SWING), 0)) / TIMES, room(money, TRADE))
     full = {TRADE: risk / snapshot(TRADE)["dailyBar"]["o"]}
     asset = call("GET", f"{BROKER}/assets/{TRADE}")
     return full if asset["shortable"] and asset["easy_to_borrow"] and not held(INVERSE) else swap(full)
@@ -195,6 +196,16 @@ def most():
     return min(float(call("GET", f"{BROKER}/account")["multiplier"]), 2) * 0.95
 
 
+def cap():
+    """白天波段加日内合计最多几倍（风险上限）；占多少额度另由 room 管。"""
+    return most() * DAY_CAP / 1.9
+
+
+def hold(c):
+    """波段那只该拿几倍：底仓一直拿，四条规则管剩下的。"""
+    return BASE + (1 - BASE) * vote(c) * SWING_CAP
+
+
 def worth(symbol):
     n = held(symbol)
     return abs(n) * price_of(symbol) if n else 0
@@ -214,14 +225,13 @@ def bond_night(day, trading):
 
 def rebalance(share, size, money, bond):
     """波段调到本金的 share 倍（差不到一成不动），剩下的闲钱买短债，bond 时买国债（差不到半成不动），给明天的日内（size 倍）留够保证金。先卖后买。"""
-    cap = most()
     park, out = (BONDS, BILLS) if bond else (BILLS, BONDS)
     price, now = {s: price_of(s) for s in (SWING, park, out)}, {s: held(s) for s in (SWING, park, out)}
-    want = {SWING: int(money * min(share, cap) / price[SWING])}
+    want = {SWING: int(money * min(share, cap()) / price[SWING])}
     if abs(want[SWING] - now[SWING]) * price[SWING] <= 0.1 * money:
         want[SWING] = now[SWING]
     share = want[SWING] * price[SWING] / money
-    spare = max(min(0.98 - share, cap - share - 2 * min(size, max(cap - share, 0)) / TIMES), 0)
+    spare = max(min(0.98 - share, most() - share - 2 * min(size, max(cap() - share, 0)) / TIMES), 0)
     want[park] = int(money * spare / price[park])
     if want[park] and abs(want[park] - now[park]) * price[park] <= 0.05 * money:
         want[park] = now[park]
@@ -384,9 +394,9 @@ def main(look):
         day = today_bars(open_, now) if now > open_ else {}
         m = min(int((now - open_).total_seconds() // 60) - 1, 389)
         if m < 0 or 0 not in day:
-            return print(f"还没开盘。昨天收盘时波段该拿 {vote(closes(now)) * SWING_CAP:.0%}，现在 {held(SWING)} 股")
+            return print(f"还没开盘。昨天收盘时波段该拿 {hold(closes(now)):.0%}，现在 {held(SWING)} 股")
         m -= (m - 29) % 5
-        return print(f"日内判断 {target(day, past, m):.2f}，持仓 {held()} 股 {TRADE}、{held(INVERSE)} 股 {INVERSE}；波段该拿 {vote(closes(now) + [close_at(day, m)]) * SWING_CAP:.0%}，现在 {held(SWING)} 股")
+        return print(f"日内判断 {target(day, past, m):.2f}，持仓 {held()} 股 {TRADE}、{held(INVERSE)} 股 {INVERSE}；波段该拿 {hold(closes(now) + [close_at(day, m)]):.0%}，现在 {held(SWING)} 股")
     try:
         cancel(",".join(OURS))  # 上次死掉时可能还挂着单
     except Exception as e:
@@ -414,7 +424,7 @@ def main(look):
                 raise RuntimeError(f"行情只到第 {max(day, default=None)} 分钟，太旧，这次不动")
             if m == 380:
                 size_next = leverage([*past, day])
-                share = vote(closes(now) + [close_at(day, m)]) * SWING_CAP
+                share = hold(closes(now) + [close_at(day, m)])
                 print(f"{at:%H:%M} 波段该拿 {share:.0%}", flush=True)
                 continue
             if full is None:  # 今天满仓几股，一天只定一次，免得跟着价格零碎买卖

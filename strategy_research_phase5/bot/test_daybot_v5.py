@@ -197,3 +197,17 @@ def test_guard_cannot_be_cancelled(tmp_path):
     bot = load(tmp_path); w = day_of(bot, World(bot, drift=-.0004, stuck=True))
     assert w.qty["TQQQ"] == w.qty["SQQQ"] == 0 and not w.resting
     assert sum(s == "TQQQ" for _, s, _ in w.log) == 1 and not any(s == "QQQM" for _, s, _ in w.log)
+
+
+def test_base_and_day_cap(tmp_path):
+    """底仓五成、白天上限 2.4：和回测引擎同一套算式。波段满仓时，上限从 1.9 放到 2.4，日内能多做，但不超过 2 倍账户的额度。"""
+    bot = load(tmp_path); w = World(bot, qty={"QQQM": 75})  # 75 股 × 200 ＝ 1.5 倍
+    assert abs(bot.full_size(10_000, 2.0)["TQQQ"] * 50 - 10_000 * (1.9 - 1.5) / 3) < 1e-6
+    bot.DAY_CAP = 2.4
+    assert abs(bot.full_size(10_000, 2.0)["TQQQ"] * 50 - 10_000 * min((2.4 - 1.5) / 3, (1.9 - 1.5) / 2)) < 1e-6
+    bot = load(tmp_path); bot.BASE, bot.DAY_CAP = .5, 2.4; w = day_of(bot, World(bot, drift=.0004))
+    c = bot.closes(None) + [w.c[-1, 380]]; share = .5 + .5 * bot.vote(c) * 1.5
+    assert w.qty["QQQM"] == int(10_000 * share / 200) and w.qty["TQQQ"] == 0
+    spent = w.qty["QQQM"] * 200; past = [w.book[d] for d in w.days[:-1]]; size = bot.leverage([*past, w.book[w.days[-1]] | {}])
+    room = min(.98 - spent / 1e4, 1.9 - spent / 1e4 - 2 * min(size, 2.4 - spent / 1e4) / 3)
+    assert abs((w.qty["SGOV"] * 100 + w.qty["IEF"] * 95) / 1e4 - max(room, 0)) < .02
