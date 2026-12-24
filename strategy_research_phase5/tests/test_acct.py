@@ -15,6 +15,12 @@ def test_same_as_engine():
         assert np.abs(a / b - 1).max() < 1e-9, (v, np.abs(a / b - 1).max(), (np.abs(a / b - 1) > 1e-9).idxmax())
 
 
+def test_late_same_as_engine_and_no_margin_gap():
+    T = A.run(late=True)
+    assert np.abs(play("A2", mode=1)[0].nav / T.nav - 1).max() < 1e-9
+    assert T.开仓保证金最高.max() < 1 < A.run().开仓保证金最高.max()
+
+
 def test_sqqq_mirrors_tqqq():
     """反向基金的行情（含并股换算）确实是 TQQQ 反过来。"""
     a, b = A.E.px("TQQQ"), A.E.px("SQQQ")

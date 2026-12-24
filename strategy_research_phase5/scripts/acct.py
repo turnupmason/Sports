@@ -16,9 +16,9 @@ OUT = ["nav", "最低", "最高", "利息", "分红", "滑点", "规费", "成�
 
 
 @nb.njit(cache=True, nogil=True)
-def walk(money, act, inv, bond, way, at, size, nxt, w, f, O, C, V, CL, DV, RT, gap, ix, bp, fee, loan, thr, swing, cap, vcap, marg, ts, band, cash_only, nlog, topup):
+def walk(money, act, inv, bond, way, at, size, nxt, w, f, O, C, V, CL, DV, RT, gap, ix, bp, fee, loan, thr, swing, cap, vcap, marg, ts, band, cash_only, nlog, topup, late):
     """ix：五个格子各是哪只。inv[天]：这天做空改买反向基金。bond[天]：这天收盘后短债换成国债。ts：波段那只是几倍。
-    cap：等效倍数上限；vcap：占用额度上限，日内每块算 marg 块。cash_only：钱不够就少买，绝不透支。topup：月末国债借钱补满 1 倍。"""
+    cap：等效倍数上限；vcap：占用额度上限，日内每块算 marg 块。cash_only：钱不够就少买，绝不透支。topup：月末国债借钱补满 1 倍。late：波段和短债等到 15:59 才调。"""
     n, K = len(act), len(at)
     out, log, L = np.zeros((n, 17)), np.zeros((nlog, 7)), 0
     q, d, m0, cash, nav = np.zeros(5), np.zeros(5), np.full(5, -1), money, money
@@ -122,7 +122,7 @@ def walk(money, act, inv, bond, way, at, size, nxt, w, f, O, C, V, CL, DV, RT, g
                         if d[a] == 0:
                             m0[a] = m
                         d[a] = -q[a]
-            if (m == 380 or m == 388) and share >= 0:
+            if (m == 380 and not late or m == 388) and share >= 0:
                 h = q[2] + d[2]
                 want = np.floor(Ev * share / ts / P[2])
                 if abs(want - h) * P[2] * ts <= band * Ev:
@@ -168,7 +168,7 @@ def window(sym_days=days, last=5):
 NAMES = ("TQQQ", "SQQQ", "QQQM", "SGOV", "IEF", "TLT", "QQQ")
 
 
-def run(f=1.0, thr=.4, inv=False, bond=None, roth=False, s=1.0, topup=False, loan=None, bp=None, start=FULL, end=END, money=MONEY, log=False):
+def run(f=1.0, thr=.4, inv=False, bond=None, roth=False, s=1.0, topup=False, loan=None, late=False, bp=None, start=FULL, end=END, money=MONEY, log=False):
     """inv：做空改买 SQQQ（True 天天，或每天一个真假）。bond：None 或 "IEF"、"TLT"。roth：不借钱、不做空、波段用 TQQQ。s：日内风险、波段、总上限一起放大几倍，保证金额度不跟着放。topup：月末国债借钱补到 1 倍。"""
     k = np.asarray((days >= start) & (days <= end))
     j = {s: a for a, s in enumerate(NAMES)}
@@ -183,7 +183,7 @@ def run(f=1.0, thr=.4, inv=False, bond=None, roth=False, s=1.0, topup=False, loa
     cc = M.CFG["costs"]
     ix = np.array([j["TQQQ"], j["SQQQ"], j["TQQQ" if roth else "QQQM"], j["SGOV"], j[bond or "IEF"]])
     o, lg = walk(money, ~half[k], iv, bd, W, M.DEC, g["size"][k] * s, g["nxt"][k] * s, sw, float(f), O, C, V, CL, DV, RT, gap, ix, E.costs(bp or BP, NAMES), float(cc["sell_fee"]), float(loan or cc["loan_rate"]),
-                 float(thr), 1.5 * s, 1.9 * s, 1.0 if roth else 1.9, 1.0 if roth else 2.0, 3.0 if roth else 1.0, .1, bool(roth), 400_000 if log else 1, bool(topup))
+                 float(thr), 1.5 * s, 1.9 * s, 1.0 if roth else 1.9, 1.0 if roth else 2.0, 3.0 if roth else 1.0, .1, bool(roth), 400_000 if log else 1, bool(topup), bool(late))
     T = pd.DataFrame(o, days[k], OUT)
     T["r"] = T.nav / T.nav.shift().fillna(money) - 1
     T.attrs["money"] = money
