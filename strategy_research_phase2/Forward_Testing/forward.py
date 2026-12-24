@@ -116,13 +116,13 @@ def ours(o):
 def classify(raw, later):
     """(分类, 数据够不够, 说明)。空档里别的基金也没成交、而且前后都有成交，才算熔断或停牌。
     空档顶着开盘或收盘时，当天分不清是停牌还是数据没到齐：当天先待补，隔天再取还是这样才认。"""
-    n, has = raw["分钟数"], {s: {r[0] for r in raw["bars"][s]} for s in SYM}
-    lost = [s for s in SYM if not has[s] or not raw["official"].get(s)]
+    n, has = raw["分钟数"], {s: {r[0] for r in raw["bars"][s]} for s in SYM if s in raw["bars"]}  # 换版后才加的基金，以前存的那几天没有
+    lost = [s for s in has if not has[s] or not raw["official"].get(s)]
     if lost:
         return "行情缺失", False, f"{'、'.join(lost)} 没有分钟线或收盘价"
     kind, ok, text = "提前收盘" if n < 390 else "正常", True, [f"{raw['收盘']} 收盘"] if n < 390 else []
     for s in ("QQQ", "TQQQ"):
-        others, run = set().union(*(has[x] for x in SYM if x != s)), []
+        others, run = set().union(*(has[x] for x in has if x != s)), []
         for m in range(n + 1):
             if m < n and m not in has[s]:
                 run.append(m)
@@ -241,7 +241,7 @@ class World:
         for s in SYM:
             x = pd.DataFrame([(*b, r["日期"]) for r in rs for b in r["bars"].get(s, [])], columns=[*"mohlcv", "d"])
             seed = float(D0[s]["c"][k][-1, 389])  # 第一天开盘头几分钟没成交时，要用上一天最后的价
-            x = pd.concat([pd.DataFrame([[389, *[seed] * 4, 1.0, str(ix[0].date())]], columns=x.columns), x])
+            x = pd.concat([pd.DataFrame([[389, *[seed] * 4, 1.0, str(ix[0].date())]], columns=x.columns), *([x] if len(x) else [])])
             x.index = pd.to_datetime(x.d).dt.tz_localize(NY) + pd.to_timedelta(570 + x.m, unit="m")
             o, c, v, n = (y[1:] for y in ev.grid(x, ix, half))
             div = [sum(a["rate"] for a in self.acts if a["symbol"] == s and a["ex_date"] == r["日期"] and a["kind"] == "cash_dividends") for r in rs]
@@ -371,7 +371,7 @@ def paper(W):
         if d < CFG["A"]["冻结日"]:
             continue
         i, (_, version) = W.at(d), bot(d)
-        px, close = {s: W.D[s]["c"][i] for s in SYM}, raw["official"]
+        px, close = {s: W.D[s]["c"][i] for s in SYM}, {s: float(W.D[s]["close"][i]) for s in SYM}
         old = {s: float(W.D[s]["close"][i - 1]) for s in SYM}
         it = min(cash, 0) * LOAN / 360 * ((pd.Timestamp(d) - pd.Timestamp(last)).days if last else 0)
         div = sum(have[s] * W.D[s]["div"][i] for s in SYM)
@@ -380,7 +380,7 @@ def paper(W):
         mine = [o for o in raw["orders"] if ours(o)]
         # 三张表都记全了的旧日子不再重放机器人（最费时间的一步），账照样从头推
         new = seven.get(d, 0) < 7 or d not in day_ok or not {o["id"] for o in mine} <= order_ok
-        looks, want, goal, main, model = replay(W, d, cash, have) if look and new else ([], {}, {}, "TQQQ", None)
+        looks, want, goal, main, model = replay(W, d, cash, have) if look and new else ([], {}, {}, "TQQQ", None if look else cash + sum(have[s] * close[s] for s in SYM))  # 半天市机器人不动，参照就是原样拿着
         path, q, flow, fee, turn, bump, real = np.full(390, cash), {s: np.full(390, float(have[s])) for s in SYM}, dict.fromkeys(SYM, 0.0), 0.0, 0.0, 0.0, {}
         slip = []  # (成交金额, 偏差bp)
         if len(mine) < len(raw["orders"]):

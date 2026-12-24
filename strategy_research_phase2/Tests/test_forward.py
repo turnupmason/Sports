@@ -339,6 +339,31 @@ def test_v4_month_end(monkeypatch, tmp_path):
         assert bad == (bad & {"订单", "目标持仓"} if miss else set()) and bool(bad) == miss, r[r.结论 != "一致"].to_string()
 
 
+def test_old_day_without_a_fund_added_later(world):
+    """换版以前存的那天没有后来才加的基金（2026-12-23 就没有 IEF）：照样读得出来、接着记，账不变。"""
+    world.asked.clear()
+    go(world, DAYS[0])
+    f = F.STORE / f"{DAYS[0]}.json"
+    raw = json.loads(f.read_text())
+    before = F.read("daily_A").净值[0]
+    for k in ("bars", "official"):
+        del raw[k]["IEF"]
+    f.write_text(json.dumps(raw))
+    go(world, DAYS[1])
+    r = F.read("daily_A")
+    assert list(r.日期) == DAYS[:2] and r.净值[0] == before and not F.read("anomalies").类别.isin(["计算出错", "重算和旧记录不同"]).any()
+
+
+def test_half_day_reference_is_just_holding(world):
+    """半天市机器人不动：收益的参照是原样拿着，不是 B 的收益。"""
+    F.CFG["A"]["冻结版本"] = {DAYS[0]: "daybot_v4.py"}
+    world.orders = [order(DAYS[0], 389, "QQQM", 30, world.close["QQQM"][pd.Timestamp(DAYS[0])])]
+    for d in DAYS[:2]:
+        go(world, d)
+    r = F.read("reconcile").set_index(["日期", "项目"]).loc[(DAYS[1], "收益")]
+    assert r.结论 == "一致" and float(r.A) and abs(float(r.A) - float(r.参照)) < 1e-12
+
+
 def test_crash_leaves_a_note(world, monkeypatch):
     world.divs = [{"symbol": "QQQM", "ex_date": DAYS[0], "rate": 0}]
     real = Fake.__call__

@@ -1,12 +1,12 @@
 {
- "为什么": "用户 2026-12-23 晚说“换成新组合”：模拟盘从 B+ 换成 A2＋月末国债＋15:59 一起换仓，2026-12-28 起；对账和日报程序跟着认新版本。原来的结果文件一个没动，旧机器人留在 frozen_strategy/daybot_v2.py",
+ "为什么": "用户 2026-12-23 晚说“换成新组合”：模拟盘从 B+ 换成 A2＋月末国债＋15:59 一起换仓，2026-12-28 起；对账和日报程序跟着认新版本。原来的结果文件一个没动，旧机器人留在 frozen_strategy/daybot_v2.py。2026-12-24 修对账程序：读得了换版以前的存档；半天市参照改成原样拿着",
  "文件": {
   "daybot.py": "f3ab2fe2a2bd7db3d436bb5e15c65ffd3ec123f55aa2f97897bbd4e43132b5e1",
   "test_fx.py": "c5f12413c869639edb59aa543570267ae5e11b15bdcecc557e414db0ad9769c7",
   "strategy_validation/frozen_strategy/daybot_v4.py": "f3ab2fe2a2bd7db3d436bb5e15c65ffd3ec123f55aa2f97897bbd4e43132b5e1",
-  "strategy_research_phase2/Forward_Testing/forward.py": "c042d16c48ee246ad90276caf8f21bc577f69bec8b1db641cd28eeaa52f77320",
+  "strategy_research_phase2/Forward_Testing/forward.py": "1d0a065722a7b5aba07e1dcd41439ba687b2e4966842163d50ef3faf903f8c02",
   "strategy_research_phase2/Forward_Testing/forward_config.json": "1f43503aa51a7ada7855dad37a396f0bb39fc0338ab90f159e67649b60e63df9",
-  "strategy_research_phase2/Tests/test_forward.py": "e8611a47d602960479af5b8c47667ec0bf59dde673605f3b0e4918301bbc82fd",
+  "strategy_research_phase2/Tests/test_forward.py": "1ecc92f412c79aca76f27bdaf84d205c93a67ad5da5971c98159052f0cc9cd47",
   "strategy_research_phase3/Forward_Testing/forward3.py": "91b9815b14b950f2e2a0cb7a4929462fa22047f47283f4d884ad6a8c80f62483",
   "strategy_research_phase3/Tests/test_forward3.py": "23c3792e8aa928d7f8b1c711a5ebef94b7a23504fb8da1b8a81c7c337b5182e1"
  }
