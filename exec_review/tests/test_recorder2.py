@@ -24,11 +24,6 @@ spec = importlib.util.spec_from_file_location("old_tests", ROOT / "forward_live/
 O = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(O)
 assert O.R is R
-sys.path.insert(0, str(ROOT / "strategy_research_phase5/scripts"))
-import acct  # noqa
-O.A5 = acct
-o_, c_, _, cl_, dv_, _ = (x[0] for x in E.block(("IEF",)))
-O.DESK.D["IEF"] = {"o": o_, "c": c_, "close": cl_, "div": dv_}
 SAID = {s: {"id": s, "shortable": True, "easy_to_borrow": True, "borrow_status": "easy_to_borrow", "tradable": True, "margin_requirement_long": "75" if s == "TQQQ" else "30", "margin_requirement_short": "100" if s == "TQQQ" else "30"} for s in R.SYM}
 
 
@@ -60,29 +55,11 @@ def test_E_same_as_engine():
 
 def test_G_same_as_engine():
     """A2＋月末国债＋15:59 一起调：和第五阶段的账户引擎逐单相同；哪几晚放国债也和引擎一致。"""
-    A, D, s = O.A5, O.DESK.D, O.DESK.s
+    A = O.acct
     T, L = A.run(bond="IEF", late=True, bp={x: (O.BP,) * 3 for x in A.NAMES}, start=O.A, end=O.Z, log=True)
     want = sorted((A.days.get_loc(d), int(m), x, int(q)) for d, m, x, q in zip(L.日期, L.分钟, L.代码, L.股数))
-    txt, b, got, navs = [str(d.date()) for d in A.days], R.Book("G"), [], []
-    bond = [R.bond_night(d, txt[max(i - 30, 0):i + 31]) for i, d in enumerate(txt)]
-    bond[-6:] = [False] * 6  # 样本停在 12-22，这个月没走完，数不出还剩几天
-    assert bond == A.window().tolist() and sum(bond) > 500
-    for n, i in enumerate(np.flatnonzero((A.days >= O.A) & (A.days <= O.Z))):
-        if n:
-            b.night(int(O.DESK.gap[i]), {x: D[x]["div"][i] for x in ("QQQM", "SGOV", "IEF")})
-        for m in sorted([*O.ev.DEC, 388]) if s.full[i] else ():
-            px = {x: D[x]["c"][i, m] for x in R.SYM}
-            ask = lambda x, side: D[x]["o"][i, m + 1] * (1 + side * O.BP * 1e-4)
-            if m == 388:
-                done = b.fill("TQQQ", -b.have["TQQQ"], ask) + b.rebalance(s.w[i] * R.SWING, s.nxt[i], px, ask, bond[i])
-            else:
-                if b.full is None:
-                    b.size(px, D["TQQQ"]["o"][i, 0], s.size[i])
-                if O.DESK.stale[i, m]:
-                    continue
-                done = b.fill("TQQQ", b.intraday(O.DESK.way[i, (m - 29) // 5]), ask)
-            got += [(i, m + 1, x, q) for x, q, _ in done]
-        navs.append(b.nav({x: D[x]["close"][i] for x in R.SYM}))
+    assert O.bonds() == A.window().tolist() and sum(O.bonds()) > 500
+    got, navs = O.replay("G")
     assert len([x for x in got if x[2] == "IEF"]) > 50 and sorted(got) == want
     assert np.abs(np.array(navs) / T.nav.to_numpy() - 1).max() < 1e-5
 
@@ -160,9 +137,9 @@ def test_network_down_is_logged(tmp_path, monkeypatch):
 
 def test_b_shadow_against_paper():
     import pandas as pd
-    rows = [{"版本": "B", "目标时刻": "10:30", "成交": [{"代码": "TQQQ", "股数": 5, "价": 80.0}]}, {"版本": "B", "目标时刻": "15:59", "成交": [{"代码": "TQQQ", "股数": -5, "价": 81.0}]}]
-    o = pd.DataFrame([{"信号产生时间": "10:30", "代码": "TQQQ", "买卖": "buy", "模拟_成交量": 5, "模拟_成交价": 80.04}, {"信号产生时间": "15:59", "代码": "TQQQ", "买卖": "sell", "模拟_成交量": 4, "模拟_成交价": 81.0}])
-    p = R.match_b(rows, o)
+    rows = [{"版本": R.PAPER, "目标时刻": "10:30", "成交": [{"代码": "TQQQ", "股数": 5, "价": 80.0}]}, {"版本": R.PAPER, "目标时刻": "15:59", "成交": [{"代码": "TQQQ", "股数": -5, "价": 81.0}]}]
+    o = pd.DataFrame([{"信号产生时间": "10:30", "代码": "TQQQ", "买卖": "buy", "模拟_成交量": 5, "模拟_成交价": 80.04}, {"信号产生时间": "15:59", "代码": "TQQQ", "买卖": "sell", "模拟_成交量": 3, "模拟_成交价": 81.0}])
+    p = R.match(rows, o)
     assert [x["结论"] for x in p] == ["一致", "股数不同"] and abs(p[0]["差bp（正＝模拟盘更差）"] - 5) < 1e-6
     day = {"当场判断完整": True, "各版本可配对": True, "模拟成交可核对": True}
     assert R.accept([day] * 19, p[:1])["结论"] == "还不能判"

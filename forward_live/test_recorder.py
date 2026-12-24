@@ -21,21 +21,28 @@ if "IEF" in R.SYM:  # 第二版多一只国债，行情从第五阶段的引擎�
 BP, A, Z = 1.5, "2024-01-02", "2026-12-22"
 
 
+def bonds():
+    """每个历史日收盘后该不该放国债，用机器人自己的判断。"""
+    t = [str(d.date()) for d in DESK.days]
+    return [R.bot.bond_night(d, t[max(i - 30, 0):i + 31]) for i, d in enumerate(t)][:-6] + [False] * 6  # 样本停在 12-22，这个月没走完
+
+
 def replay(name, a=A, z=Z):
     D, s, b, out, navs = DESK.D, DESK.s, R.Book(name), [], []
+    bond = bonds() if name == "G" else None
     k = np.flatnonzero((DESK.days >= a) & (DESK.days <= z))
     for n, i in enumerate(k):
         if n:
-            b.night(int(DESK.gap[i]), {x: D[x]["div"][i] for x in ("QQQM", "SGOV")})
+            b.night(int(DESK.gap[i]), {x: D[x]["div"][i] for x in R.SYM if x not in ("QQQ", "TQQQ")})
         if s.full[i]:
             for m in sorted([*ev.DEC, 380, 388]):
                 px = {x: D[x]["c"][i, m] for x in R.SYM}
                 ask = lambda x, side: D[x]["o"][i, m + 1] * (1 + side * BP * 1e-4)
                 if m == 380:
                     share, nxt = s.w[i] * R.SWING, s.nxt[i]
-                    done = b.rebalance(share, nxt, px, ask)
+                    done = [] if name == "G" else b.rebalance(share, nxt, px, ask)
                 elif m == 388:
-                    done = b.fill(R.RULES[name][0], -b.have[R.RULES[name][0]], ask) + b.rebalance(share, nxt, px, ask)
+                    done = b.fill(R.RULES[name][0], -b.have[R.RULES[name][0]], ask) + b.rebalance(share, nxt, px, ask, *([bond[i]] if bond else []))
                 else:
                     if b.full is None:
                         b.size(px, D[R.RULES[name][0]]["o"][i, 0], s.size[i])
@@ -137,3 +144,59 @@ def test_whole_days_with_a_crash_match_engine(tmp_path, monkeypatch):
         assert abs(book.nav({s: DESK.D[s]["close"][DESK.days.get_loc("2026-12-16")] for s in R.SYM}) - T.nav.iloc[-1]) < 5, v  # 一天两单的零头：报价取整、判断时的价
     f = [r for r in R.S.read(tmp_path / "2026-12-15.jsonl") + rows if r["版本"] == "F" and r["成交"]]
     assert len(f) == 1 and f[0]["目标时刻"] == "15:51"
+
+
+def test_bot_places_the_same_orders_as_G(monkeypatch):
+    """机器人整份代码在假券商上连跑两个多月（跨两个月末、一个半日市），每一单的时刻、代码、股数、最后的钱都和影子账 G 相同。"""
+    bot, D, s, a, z = R.bot, DESK.D, DESK.s, "2026-09-24", "2026-12-01"
+    raw = ev.pickle.loads((ev.V1.CKPT / "market_QQQ.pkl").read_bytes())
+    days, clock, have, sent, bill = [str(d.date()) for d in DESK.days], [None], dict.fromkeys(bot.OURS, 0), [], []
+    cal = [{"date": d, "close": "16:00" if f else "13:00"} for d, f in zip(days, s.full)]
+    at = lambda: (days.index(str(clock[0].date())), clock[0].hour * 60 + clock[0].minute - 570)
+
+    class Clock(R.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return clock[0]
+
+    def call(method, url, body=None):
+        i, m = at()
+        if method == "POST":
+            x, q = body["symbol"], int(body["qty"]) * (1 if body["side"] == "buy" else -1)
+            t = clock[0].astimezone(bot.timezone.utc).isoformat()
+            have[x] += q
+            sent.append((i, m, x, q))
+            bill.append(body | {"filled_qty": body["qty"], "filled_avg_price": float(D[x]["o"][i, m]) * (1 + np.sign(q) * BP * 1e-4), "filled_at": t, "submitted_at": t})
+            return None
+        if "/calendar" in url:
+            return cal[i - 28:i + 24]
+        if url.endswith("/account"):
+            return {"multiplier": "4"}
+        if url.endswith("/positions"):
+            return [{"symbol": x, "qty": str(q)} for x, q in have.items() if q]
+        if "/orders?" in url:
+            return [o for o in bill if o["submitted_at"] > bot.datetime.fromisoformat(url.split("after=")[1].replace("%3A", ":").replace("%2B", "+").replace("Z", "+00:00")).isoformat()] if len(bill) >= 500 else bill
+        if "corporate-actions" in url:
+            return {"corporate_actions": {"cash_dividends": [{"ex_date": days[j], "symbol": x, "rate": float(D[x]["div"][j])} for j in range(days.index(a) + 1, i + 1) for x in ("QQQM", "SGOV", "IEF") if D[x]["div"][j]]}}
+        x = url.split("/snapshot")[0].split("/")[-1]
+        return {"latestTrade": {"p": float(D[x]["c"][i, m - 1])}, "dailyBar": {"o": float(D[x]["o"][i, 0])}}
+
+    bars = lambda j, upto=389: {m: tuple(float(raw[k][j, m]) for k in "ohlcv") for m in range(upto + 1) if raw["v"][j, m] > 0}
+    book = {}
+    monkeypatch.setattr(bot, "datetime", Clock)
+    monkeypatch.setattr(bot, "SINCE", a)
+    monkeypatch.setattr(bot, "call", call)
+    monkeypatch.setattr(bot.time, "sleep", lambda t: clock.__setitem__(0, clock[0] + R.timedelta(seconds=t)))
+    monkeypatch.setattr(bot, "bars", lambda x, y, feed: {DESK.days[j].date(): book.setdefault(j, bars(j)) for j in range(at()[0] - 27, at()[0])})
+    monkeypatch.setattr(bot, "today_bars", lambda o, n: {m: x for m, x in book.setdefault(at()[0], bars(at()[0])).items() if m < at()[1]})
+    monkeypatch.setattr(bot, "closes", lambda n: [float(x) for x in D["QQQ"]["close"][at()[0] - 750:at()[0]]])
+    for d in days[days.index(a):days.index(z) + 1]:
+        clock[0] = R.pd_time(f"{d} 09:24")
+        try:
+            bot.main(False)
+        except SystemExit:
+            assert not s.full[days.index(d)]
+    want, navs = replay("G", a, z)
+    assert sent == [(int(i), int(m), x, q) for i, m, x, q in want] and len(sent) > 100 and {x for *_, x, _ in sent} == {"TQQQ", "QQQM", "SGOV", "IEF"}
+    cash, mine = bot.ledger()
+    assert mine == have and abs(cash + sum(q * D[x]["close"][days.index(z)] for x, q in have.items()) - navs[-1]) < 1

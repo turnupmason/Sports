@@ -57,6 +57,7 @@ def price_list():
     """(每边 bp 表, {代码: 来源})。第三阶段的成本文件没有，或缺某只基金，就用第二阶段量的。"""
     bp = {s: {"normal": x} for s, x in json.loads(OLD.read_text()).items()}
     src = dict.fromkeys(bp, "第二阶段 s1_quotes_bp.json")
+    bp["IEF"], src["IEF"] = {"normal": 0.7}, "旧文件没有 IEF，取第三阶段量到的最高一档"
     if COST.exists():
         raw = COST.read_bytes()
         for s, x in json.loads(raw)["bp"].items():
@@ -283,7 +284,7 @@ def restate(W, cost, src):
                 f = n * p * F.FEE if side < 0 else 0.0
                 cash, have[s] = cash - side * n * p - f, have[s] + side * n
                 slip, fee, turn = slip + side * n * (p - base), fee + f, turn + n * base
-            last, old, nav = d, nav, cash + sum(n * W.raws[d]["official"][s] for s, n in have.items())
+            last, old, nav = d, nav, cash + sum(n * W.raws[d]["official"][s] for s, n in have.items() if n)
             out.append({"日期": d, "组": "原账", "账户": "A", "口径": basis, "版本": F.bot(d)[1], "历史成本来源": src[d] if basis in (HIST, REAL) else "", "净值": nav, "日收益": nav / old - 1, "净收益": nav - old, "毛收益": nav - old - it - div + slip + fee, "分红": div, "利息": it, "规费": fee, "滑点": slip, **({"滑点里的半价差": half, "滑点里的延迟漂移": drift, "报价误差（真实减历史估算）": slip - plan, "缺报价笔数": miss} if basis == REAL else {}), "成交笔数": int((o.日期[pd.to_numeric(o.模拟_成交量) > 0] == d).sum()), "估计市场冲击（没扣）": float(past.估计市场冲击[d]), "最大敞口倍": float(past.最大敞口倍[d]), "最大盘中回撤": float(past.最大盘中回撤[d]), "成交金额": turn, "收盘现金": cash, "收盘持股": F.hold(have), "是否已被研究看过": F.seen(d)})
     return out
 

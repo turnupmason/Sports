@@ -1,9 +1,9 @@
 """两套策略一起跑的自动交易，在 Alpaca 模拟盘。只用 Python 自带的库，Mac 上能直接跑。
 【日内】看 QQQ 的行情，买卖三倍基金 TQQQ（同样的仓位只占三分之一的钱）。规则和 day.py 的“噪音区突破 30分”一样：价格高出噪音区和均价线就做多，低于就做空，否则空仓；15:59 全平。
 仓位分六份，10:00 起每 5 分钟轮到一份，每份半小时看一次：只押半点整成绩会带运气（luck.py）。
-仓位让一天波动约 2%，最多 2 倍本金。
-【波段 QQQM】规则和 chart.py 的“过线四条平均”一样：RSI2 超跌、连跌 3 天、MACD 上零轴、站上 50 日线，四条全中拿满 1.5 倍本金，15:51 调一次，能过夜。
-【闲钱】剩下的钱买短期国债基金 SGOV 收利息，15:51 跟波段一起调。
+仓位让一天波动约 2%，最多 2 倍本金。该拿的和手里的差不到满仓四成就不动（A2），要空仓时照平。
+【波段 QQQM】规则和 chart.py 的“过线四条平均”一样：RSI2 超跌、连跌 3 天、MACD 上零轴、站上 50 日线，四条全中拿满 1.5 倍本金，能过夜。15:51 定好该拿多少，15:59 平完日内再调，免得两套仓位叠在一起保证金不够。
+【闲钱】剩下的钱买短期国债基金 SGOV 收利息；每月最后 5 个交易日换成 7–10 年国债基金 IEF，月末那天换回。跟波段一起调。
 账户里别的不碰。
 【账】从 START 美元起，只按自己下的单（编号 ea- 开头）算盈亏，再扣模拟盘不收的借款利息和卖出规费，加上模拟盘不发的分红。两套合计最多 1.9 倍本金（券商给 4 倍也不用满，回撤小得多）。
 python3 daybot.py         跑完今天（中途断了重开就行，仓位以账户里的为准）
@@ -25,8 +25,9 @@ KEYS = Path(__file__).parent / "cache" / "alpaca.curl"
 SYMBOL, LOOK, RISK, CAP = "QQQ", 14, 0.02, 2.0
 TRADE, TIMES = "TQQQ", 3  # 日内实际买卖的基金和它的倍数
 SWING, SWING_CAP = "QQQM", 1.5
-BILLS = "SGOV"
-OURS = (SYMBOL, TRADE, SWING, BILLS)  # QQQ 是 2026-12-23 那天用过的，账里要算
+KEEP = 0.4  # 日内差不到满仓几成就不动
+BILLS, BONDS = "SGOV", "IEF"
+OURS = (SYMBOL, TRADE, SWING, BILLS, BONDS)  # QQQ 是 2026-12-23 那天用过的，账里要算
 START, SINCE = 10_000, "2026-12-23"  # 模拟真钱账户的本金和起算日
 LOAN, SELL_FEE = 0.0675, 3e-5  # Alpaca 普通账户借款年利率；卖出规费往多里算
 NY = ZoneInfo("America/New_York")
@@ -138,7 +139,7 @@ def full_size(money, size):
 
 def payouts():
     """[(除息日, 代码, 每股分红)]"""
-    q = {"symbols": f"{SWING},{BILLS}", "types": "cash_dividend", "start": SINCE, "end": str(datetime.now(NY).date()), "limit": 1000}
+    q = {"symbols": f"{SWING},{BILLS},{BONDS}", "types": "cash_dividend", "start": SINCE, "end": str(datetime.now(NY).date()), "limit": 1000}
     found = call("GET", f"{PAYOUT}?{urlencode(q)}")["corporate_actions"].get("cash_dividends", [])
     return [(datetime.fromisoformat(d["ex_date"]).date(), d["symbol"], d["rate"]) for d in found]
 
@@ -184,30 +185,37 @@ def worth(symbol):
 
 def room(money, symbol):
     """还能买多少美元的 symbol。TQQQ 做空要全额保证金，别的一半，所以它一块算两块。"""
-    used = sum(worth(s) * (2 if s == TRADE else 1) for s in (TRADE, SWING, BILLS) if s != symbol)
+    used = sum(worth(s) * (2 if s == TRADE else 1) for s in (TRADE, SWING, BILLS, BONDS) if s != symbol)
     return max(most() * money - used, 0) / (2 if symbol == TRADE else 1)
 
 
-def rebalance(share, size, money):
-    """波段调到本金的 share 倍（差不到一成不动），剩下的闲钱买短债（差不到半成不动），给明天的日内（size 倍）留够保证金。先卖后买。"""
+def bond_night(day, trading):
+    """今天收盘后本月还剩 1 到 5 个交易日，闲钱就放 BONDS。trading：交易日（含半日市），要包括本月余下的。"""
+    return 1 <= sum(d > day and d[:7] == day[:7] for d in trading) <= 5
+
+
+def rebalance(share, size, money, bond):
+    """波段调到本金的 share 倍（差不到一成不动），剩下的闲钱买短债，bond 时买国债（差不到半成不动），给明天的日内（size 倍）留够保证金。先卖后买。"""
     cap = most()
-    price, now = {s: price_of(s) for s in (SWING, BILLS)}, {s: held(s) for s in (SWING, BILLS)}
+    park, out = (BONDS, BILLS) if bond else (BILLS, BONDS)
+    price, now = {s: price_of(s) for s in (SWING, park, out)}, {s: held(s) for s in (SWING, park, out)}
     want = {SWING: int(money * min(share, cap) / price[SWING])}
     if abs(want[SWING] - now[SWING]) * price[SWING] <= 0.1 * money:
         want[SWING] = now[SWING]
     share = want[SWING] * price[SWING] / money
     spare = max(min(0.98 - share, cap - share - 2 * min(size, max(cap - share, 0)) / TIMES), 0)
-    want[BILLS] = int(money * spare / price[BILLS])
-    if want[BILLS] and abs(want[BILLS] - now[BILLS]) * price[BILLS] <= 0.05 * money:
-        want[BILLS] = now[BILLS]
+    want[park] = int(money * spare / price[park])
+    if want[park] and abs(want[park] - now[park]) * price[park] <= 0.05 * money:
+        want[park] = now[park]
+    want[out], old = 0, now[out] * price[out]  # 换品种那天，波段的额度按旧的还占着算，和回测、影子账一致
     for s in sorted(want, key=lambda s: want[s] - now[s]):
         gap = want[s] - now[s]
         if gap > 0:
-            gap = min(gap, max(int(room(money, s) / price[s]) - now[s], 0))
+            gap = min(gap, max(int((room(money, s) - (old if s == SWING else 0)) / price[s]) - now[s], 0))
         if gap:
             order(s, gap)
             settle(now[s] + gap, s)
-            print(f"{datetime.now(NY):%H:%M:%S} {'波段' if s == SWING else '短债'}调到 {now[s] + gap} 股", flush=True)
+            print(f"{datetime.now(NY):%H:%M:%S} {({SWING: '波段', BILLS: '短债', BONDS: '国债'}[s])}调到 {now[s] + gap} 股", flush=True)
 
 
 def held(symbol=TRADE):
@@ -245,6 +253,13 @@ def move(want):
     print(f"{datetime.now(NY):%H:%M:%S} {TRADE} 调到 {want} 股", flush=True)
 
 
+def follow(full, way):
+    """日内调到满仓 full 股的 way 倍；差不到 KEEP 成满仓就不动，要空仓时照平。"""
+    want = round(full * way)
+    if not want or abs(want - held()) >= KEEP * full - 1e-9:
+        move(want)
+
+
 def flat():
     """日内仓位必须平掉，失败就每 5 秒再来，最多试到收盘。"""
     for left in range(9, -1, -1):
@@ -267,7 +282,7 @@ def today_bars(open_, now):
 def main(look):
     now = datetime.now(NY)
     open_, days = now.replace(hour=9, minute=30, second=0, microsecond=0), {}
-    for d in call("GET", f"{BROKER}/calendar?start={now.date() - timedelta(days=40)}&end={now.date()}"):
+    for d in call("GET", f"{BROKER}/calendar?start={now.date() - timedelta(days=40)}&end={now.date() + timedelta(days=31)}"):
         days[d["date"]] = d["close"]
     if days.get(str(now.date())) != "16:00":
         sys.exit("今天不开市或提前收市，不做")
@@ -287,8 +302,8 @@ def main(look):
     if now < open_ + timedelta(minutes=29) and held():  # 日内的不该过夜，有就是昨天漏平的
         time.sleep(max((open_ + timedelta(seconds=5) - now).total_seconds(), 0))
         flat()
-    share = full = None
-    for m in sorted([*range(29, 385, 5), 380, 388]):  # 第 m 分钟走完就看；380 调波段；388 走完是 15:59，日内的全平
+    share, full, bond = None, None, bond_night(str(now.date()), days)
+    for m in sorted([*range(29, 385, 5), 380, 388]):  # 第 m 分钟走完就看；380 定波段该拿多少；388 走完是 15:59，日内的全平，再调波段和闲钱
         at = open_ + timedelta(minutes=m + 1, seconds=3)
         wait = (at - datetime.now(NY)).total_seconds()
         if wait < -60:
@@ -296,9 +311,9 @@ def main(look):
         time.sleep(max(wait, 0))
         if m == 388:
             flat()
-            if share is not None:  # 日内占着额度时波段可能没买够，平完再补
+            if share is not None:  # 15:51 那次没做成，波段今天就不动
                 try:
-                    rebalance(share, size_next, equity())
+                    rebalance(share, size_next, equity(), bond)
                 except Exception as e:
                     print(f"{datetime.now(NY):%H:%M:%S} 波段没调成：{e}", flush=True)
             continue
@@ -310,13 +325,12 @@ def main(look):
                 size_next = leverage([*past, day])
                 share = vote(closes(now) + [close_at(day, m)]) * SWING_CAP
                 print(f"{at:%H:%M} 波段该拿 {share:.0%}", flush=True)
-                rebalance(share, size_next, equity())
                 continue
             if full is None:  # 今天满仓几股，一天只定一次，免得跟着价格零碎买卖
                 full = full_size(equity(), size)
             way = target(day, past, m)
             print(f"{at:%H:%M} 价 {close_at(day, m)} 判断 {way:.2f}", flush=True)
-            move(round(full * way))
+            follow(full, way)
         except Exception as e:  # 这次没做成，5 分钟后按账户实际仓位再来
             print(f"{datetime.now(NY):%H:%M:%S} 出错：{e}", flush=True)
     have = {k: held(k) for k in OURS}

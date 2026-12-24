@@ -30,7 +30,7 @@ OUT, STORE = HERE / "records", ev.US / "forward"
 CAND, FROZEN = HERE.parent / "scripts/candidate.py", ev.ROOT / "strategy_validation/frozen_strategy"
 CFG = json.loads((HERE / "forward_config.json").read_text())
 BROKER, DATA = "https://paper-api.alpaca.markets/v2", "https://data.alpaca.markets"
-SYM, TIMES, NAP = ("QQQ", "TQQQ", "QQQM", "SGOV"), {"QQQ": 1, "TQQQ": 3, "QQQM": 1, "SGOV": 0}, 2.0
+SYM, TIMES, NAP = ("QQQ", "TQQQ", "QQQM", "SGOV", "IEF"), {"QQQ": 1, "TQQQ": 3, "QQQM": 1, "SGOV": 0, "IEF": 0}, 2.0
 LOAN, FEE = ev.CFG["costs"]["loan_rate"], ev.CFG["costs"]["sell_fee"]
 WARN = "模拟盘成交不能证明真实滑点"
 KEYS = {"days": ["日期"], "daily_A": ["日期"], "daily_B": ["日期"], "daily_C": ["日期"], "orders_A": ["订单号"], "trades_model": ["账户", "日期", "分钟", "代码"], "reconcile": ["日期", "项目"], "anomalies": ["日期", "类别", "内容"], "monitor": None}
@@ -217,7 +217,9 @@ def clock(m):
 
 # ---------- 把新行情接到历史后面 ----------
 def base():
-    return ev.data(), pd.read_pickle(ev.V1.CKPT / "market_QQQ.pkl")
+    z = np.load(ev.ROOT / "strategy_research_phase3/checkpoints/px_IEF.npz")  # 2026-12-28 起机器人月末拿 IEF
+    ief = {k: z[k] for k in ("o", "c", "v", "close", "div")} | {"bars": (z["v"] > 0).sum(1)}
+    return ev.data() | {"IEF": ief}, pd.read_pickle(ev.V1.CKPT / "market_QQQ.pkl")
 
 
 class World:
@@ -237,13 +239,13 @@ class World:
             raise RuntimeError(f"有拆股，要人工处理：{cut}")
         D = {"days": D0["days"][k].append(new), "half": np.r_[D0["half"][k], half[1:]]}
         for s in SYM:
-            x = pd.DataFrame([(*b, r["日期"]) for r in rs for b in r["bars"][s]], columns=[*"mohlcv", "d"])
+            x = pd.DataFrame([(*b, r["日期"]) for r in rs for b in r["bars"].get(s, [])], columns=[*"mohlcv", "d"])
             seed = float(D0[s]["c"][k][-1, 389])  # 第一天开盘头几分钟没成交时，要用上一天最后的价
             x = pd.concat([pd.DataFrame([[389, *[seed] * 4, 1.0, str(ix[0].date())]], columns=x.columns), x])
             x.index = pd.to_datetime(x.d).dt.tz_localize(NY) + pd.to_timedelta(570 + x.m, unit="m")
             o, c, v, n = (y[1:] for y in ev.grid(x, ix, half))
             div = [sum(a["rate"] for a in self.acts if a["symbol"] == s and a["ex_date"] == r["日期"] and a["kind"] == "cash_dividends") for r in rs]
-            add = {"o": o, "c": c, "v": v, "bars": n, "close": [r["official"][s] for r in rs], "div": div, "split": np.ones(len(rs))}
+            add = {"o": o, "c": c, "v": v, "bars": n, "close": [r["official"].get(s, seed) for r in rs], "div": div, "split": np.ones(len(rs))}
             D[s] = {f: np.concatenate([y[k], add[f]]) if isinstance(y, np.ndarray) else y for f, y in D0[s].items()}
             if s == "QQQ":
                 prev = np.c_[c[:, :1], c[:, :-1]]
@@ -309,7 +311,7 @@ def bot(d):
 
 def replay(W, d, cash, have):
     """当天该怎么做：冻结的机器人原代码，从 A 当天开盘时的真实现金和持股出发，对着分钟行情走一遍。
-    只把它的联网函数换成假券商，规则一行不重写。返回每次判断的 (分钟, 日内方向, 波段票)、下的单、每个时刻后的目标持股。"""
+    只把它的联网函数换成假券商，规则一行不重写。返回每次判断的 (分钟, 日内方向, 波段票)、下的单、每个时刻后的目标持股、日内用哪只、照规则走收盘值多少钱。"""
     mod, _ = bot(d)
     i, have, made, now = W.at(d), dict(have), {}, [0]
     r, main = W.raw, getattr(mod, "TRADE", mod.SYMBOL)
@@ -335,27 +337,29 @@ def replay(W, d, cash, have):
     past = [dic(j) for j in W.desk.s.mk.ix[W.desk.s.mk.ix < i][-15:]]
     closes = W.D["QQQ"]["close"][max(i - 756, 0):i].tolist()  # 要纯数字：numpy 的真假值相加是“或”，会把票数算少
     size, full, share, looks, goal = mod.leverage(past), None, None, [], {}
+    late = (mod.bond_night(d, json.loads((STORE / "calendar.json").read_text())),) if hasattr(mod, "bond_night") else ()  # v4：波段等到 15:59，月末闲钱换国债
     for m in sorted([*ev.DEC, ev.SW, ev.FLAT]):
         now[0] = m = int(m)
         day = {j: b for j, b in today.items() if j <= m}
         if m == ev.FLAT:
             mod.move(0)
             if share is not None:
-                mod.rebalance(share, *extra, mod.equity())
+                mod.rebalance(share, *extra, mod.equity(), *late)
         elif 0 not in day or max(day) < m - 5:  # 机器人原话：行情太旧，这次不动
             continue
         elif m == ev.SW:
             vote = mod.vote(closes + [mod.close_at(day, m)])
             share, extra = vote * mod.SWING_CAP, (mod.leverage([*past, day]),) if hasattr(mod, "BILLS") else ()
             looks.append((m, vote))
-            mod.rebalance(share, *extra, mod.equity())
+            if not late:
+                mod.rebalance(share, *extra, mod.equity())
         else:
             if full is None:
                 full = mod.full_size(mod.equity(), size) if hasattr(mod, "full_size") else min(mod.equity() * size, mod.room(mod.equity(), mod.SWING)) / day[0][0]
             looks.append((m, mod.target(day, past, m)))
-            mod.move(round(full * looks[-1][1]))
+            mod.follow(full, looks[-1][1]) if late else mod.move(round(full * looks[-1][1]))
         goal[m] = dict(have)
-    return looks, {k: q for k, q in made.items() if q}, goal, main
+    return looks, {k: q for k, q in made.items() if q}, goal, main, cash + sum(q * W.D[s]["close"][i] for s, q in have.items())
 
 
 def paper(W):
@@ -376,7 +380,7 @@ def paper(W):
         mine = [o for o in raw["orders"] if ours(o)]
         # 三张表都记全了的旧日子不再重放机器人（最费时间的一步），账照样从头推
         new = seven.get(d, 0) < 7 or d not in day_ok or not {o["id"] for o in mine} <= order_ok
-        looks, want, goal, main = replay(W, d, cash, have) if look and new else ([], {}, {}, "TQQQ")
+        looks, want, goal, main, model = replay(W, d, cash, have) if look and new else ([], {}, {}, "TQQQ", None)
         path, q, flow, fee, turn, bump, real = np.full(390, cash), {s: np.full(390, float(have[s])) for s in SYM}, dict.fromkeys(SYM, 0.0), 0.0, 0.0, 0.0, {}
         slip = []  # (成交金额, 偏差bp)
         if len(mine) < len(raw["orders"]):
@@ -420,12 +424,12 @@ def paper(W):
         peak = max(peak, hi)
         pnl = {s: have[s] * close[s] - first[s] * old[s] + flow[s] for s in SYM}
         sig = W.desk.s
-        rows.append({"日期": d, "账户": "A", "类别": f"券商模拟成交＋补记的利息规费分红（{WARN}）", "版本": version, "净值": end, "日收益": end / nav - 1, "毛收益": sum(pnl.values()), "净收益": end - nav, "日内毛利": pnl["QQQ"] + pnl["TQQQ"], "波段毛利": pnl["QQQM"], "短债毛利": pnl["SGOV"], "利息": it, "分红": div, "滑点": "已含在成交价里", "规费": fee, "估计市场冲击": bump, "成交金额": turn, "收盘现金": cash,
+        rows.append({"日期": d, "账户": "A", "类别": f"券商模拟成交＋补记的利息规费分红（{WARN}）", "版本": version, "净值": end, "日收益": end / nav - 1, "毛收益": sum(pnl.values()), "净收益": end - nav, "日内毛利": pnl["QQQ"] + pnl["TQQQ"], "波段毛利": pnl["QQQM"], "短债毛利": pnl["SGOV"] + pnl["IEF"], "利息": it, "分红": div, "滑点": "已含在成交价里", "规费": fee, "估计市场冲击": bump, "成交金额": turn, "收盘现金": cash,
                      "目标仓位": (f"日内 {sig.size[i]:.2f} 倍；波段 {sig.w[i] * 1.5:.2f} 倍；收盘 {hold(goal.get(ev.FLAT, have))}" if look else "半天市不调"), "实际仓位": hold(have), "收盘敞口倍": sum(abs(have[s]) * close[s] * TIMES[s] for s in SYM) / end, "最大敞口倍": float((sum(np.abs(q[s]) * px[s] * TIMES[s] for s in SYM) / v).max()), "盘中最低": lo, "盘中最高": hi, "最大盘中回撤": 1 - lo / peak, "是否已被研究看过": seen(d)})
         if have["TQQQ"] or have["QQQ"]:
             alarm(d, "日内没平", f"收盘还剩 {hold({s: have[s] for s in ('QQQ', 'TQQQ')})}")
         if new:
-            info[d] = {"looks": looks, "want": want, "real": real, "goal": goal.get(ev.FLAT, first), "have": dict(have), "flow": sum(flow.values()), "slip": slip, "fee": fee, "turn": turn, "r": end / nav - 1}
+            info[d] = {"looks": looks, "want": want, "real": real, "goal": goal.get(ev.FLAT, first), "have": dict(have), "flow": sum(flow.values()), "slip": slip, "fee": fee, "turn": turn, "r": end / nav - 1, "ref": model / nav - 1 if version >= "daybot_v4" and model else None}
         nav, last = end, d
     return rows, orders, info
 
@@ -452,8 +456,8 @@ def reconcile(W, info, TB):
         mine = {o["id"] for o in raw["orders"] if ours(o)}
         money = sum((-1 if f["side"] == "buy" else 1) * float(f["qty"]) * float(f["price"]) for f in raw["fills"] if f["order_id"] in mine)
         add("资金", x["flow"], money, x["flow"] - money, abs(x["flow"] - money) <= tol["资金美元"], "订单均价算出的当日现金进出和券商逐笔成交流水")
-        b = TB.r.get(pd.Timestamp(d)) if TB is not None else None
-        add("收益", x["r"], b, None if b is None else x["r"] - b, None if b is None else abs(x["r"] - b) <= tol["单日收益差"], "A 和 B 的当日净收益率")
+        b = x["ref"] if x["ref"] is not None else TB.r.get(pd.Timestamp(d)) if TB is not None else None  # v4 起和“冻结代码照当天规则走”比，不再和 B+ 比
+        add("收益", x["r"], b, None if b is None else x["r"] - b, None if b is None else abs(x["r"] - b) <= tol["单日收益差"], "A 和参照的当日净收益率；参照：12-28 以前是 B，之后是冻结机器人代码按当天行情走出来的（没扣滑点）")
         s = sum(a * g for a, g in x["slip"]) / sum(a for a, _ in x["slip"]) if x["slip"] else None
         plan = ev.CFG["costs"]["bp"]["TQQQ"]
         add("成本", s, plan, None if s is None else s - plan, True if not x["turn"] else None if s is None else abs(s - plan) <= tol["每边成本差bp"], f"每边偏差 bp（模拟成交对当时真实买卖中间价）和引擎假设；{WARN}" + ("" if x["turn"] else "；没有成交"))

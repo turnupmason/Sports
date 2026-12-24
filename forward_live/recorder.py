@@ -1,10 +1,10 @@
 """【第二版，用户 2026-12-23 同意启用；原稿在 exec_review/forward】六本影子账的当场记录：和机器人同一时刻各自看行情、当场写判断和报价。只读行情，不下单，不碰 daybot.py。
-B＝现在跑的规则，C＝A2（目标和现仓差不到满仓四成就不动），D＝A2 但日内直接买卖 QQQ，E＝七成本金跑 A2、其余放短债（自己一套账，不是拿 A2 的收益乘 0.7），F＝QQQ 两份加 SGOV 一份、每月调一次，G＝A2 但每月最后 5 个交易日闲钱从短债换成 IEF、波段等到 15:59 和日内一起调。
+B＝B+（2026-12-23 以前模拟盘跑的规则），C＝A2（目标和现仓差不到满仓四成就不动），D＝A2 但日内直接买卖 QQQ，E＝七成本金跑 A2、其余放短债（自己一套账，不是拿 A2 的收益乘 0.7），F＝QQQ 两份加 SGOV 一份、每月调一次，G＝A2 但每月最后 5 个交易日闲钱从短债换成 IEF、波段等到 15:59 和日内一起调；2026-12-28 起模拟盘机器人跑的就是 G。
 比第一版多记：可借状态、购买力、保证金占用、报价年龄、配置指纹、每张影子单的终态、上一行的指纹（改过旧行能查出来）；故障分类另存 日期.events.jsonl。
 当时查不到“容易借”就不许新开空，平仓照常。六本都从 START 那天的 10,000 美元起，成交价都用“单子到达时挂着的买一卖一”（只有 IEX 交易所的，比全市场略宽），所以能同日同口径比。
 账就是存档：每行都带成交后的现金和持股，断了重开从最后一行接着来；错过的时刻不补，那天算故障日。
 python3 recorder.py        跟到收盘
-python3 recorder.py sum    按存档归类每一天，写 days.csv、nav.csv、reconcile_B.csv、accept.json"""
+python3 recorder.py sum    按存档归类每一天，写 days.csv、nav.csv、reconcile_paper.csv、accept.json"""
 import fcntl
 import hashlib
 import json
@@ -24,6 +24,7 @@ START, MONEY, BOOKS, SYM = "2026-12-28", 10_000.0, HERE / "records", ("QQQ", "TQ
 CAP, SWING = 1.9, 1.5
 RULES = {"B": ("TQQQ", 3, 2, 0.0, 1.0), "C": ("TQQQ", 3, 2, 0.4, 1.0), "D": ("QQQ", 1, 1, 0.4, 1.0), "E": ("TQQQ", 3, 2, 0.4, 0.7), "F": None, "G": ("TQQQ", 3, 2, 0.4, 1.0)}  # 日内买什么、几倍、一块钱占几块额度、差多少不动、本金用几成
 PARTS = {"QQQ": 2 / 3, "SGOV": 1 / 3}
+PAPER = "G"  # 模拟盘跑的是哪一本，收盘后拿它和真实模拟成交逐单对
 
 
 class Book:
@@ -144,11 +145,6 @@ def pays(day):
     return {d["symbol"]: d["rate"] for d in {(d["symbol"], d["rate"]): d for d in x.get("cash_dividends", [])}.values()}
 
 
-def bond_night(day, trading):
-    """今天收盘后本月还剩 1 到 5 个交易日，闲钱就放 IEF。trading：交易日（含半日市），要包括本月余下的。"""
-    return 1 <= sum(d > day and d[:7] == day[:7] for d in trading) <= 5
-
-
 def files():
     return sorted(p for p in BOOKS.glob("20*.jsonl") if "events" not in p.name)
 
@@ -231,7 +227,7 @@ def main():
         for b in books.values():
             b.night(gone, paid)
     print(f"{now:%m-%d %H:%M} 开始记，仓位 {size:.2f} 倍，规则版本 {version}", flush=True)
-    share, nxt, bond = None, None, bond_night(day, cal)
+    share, nxt, bond = None, None, bot.bond_night(day, cal)
     for m in sorted([*range(29, 385, 5), 380, 388]):
         at = open_ + timedelta(minutes=m + 1, seconds=3)
         slot = f"{at:%H:%M}"
@@ -298,12 +294,12 @@ def main():
     print("记完了", flush=True)
 
 
-def match_b(rows, orders):
-    """先对 B 影子和 B+ 模拟盘：同一时刻、同一只、同一方向的股数和价。orders：第二阶段的 orders_A.csv 那天的行。"""
+def match(rows, orders):
+    """影子账 PAPER 和模拟盘对：同一时刻、同一只、同一方向的股数和价。两本账起点和成交价略有不同，差 1 股或 2% 以内算一致（2026-12-28 开始记以前定的）。orders：第二阶段的 orders_A.csv 那天的行。"""
     out = []
     mine = {}
     for r in rows:
-        if r["版本"] == "B":
+        if r["版本"] == PAPER:
             for x in r["成交"]:
                 k = r["目标时刻"], x["代码"], x["股数"] > 0
                 mine[k] = (mine.get(k, (0, 0))[0] + abs(x["股数"]), x["价"])
@@ -315,12 +311,12 @@ def match_b(rows, orders):
         real[k] = (q0 + q, (p0 * q0 + float(o["模拟_成交价"] or 0) * q) / (q0 + q) if q0 + q else 0)
     for k in sorted(set(mine) | set(real)):
         (a, pa), (b, pb) = mine.get(k, (0, 0)), real.get(k, (0, 0))
-        out.append({"目标时刻": k[0], "代码": k[1], "买卖": "买" if k[2] else "卖", "影子股数": a, "模拟盘股数": b, "影子价": pa, "模拟盘价": pb, "差bp（正＝模拟盘更差）": (pb / pa - 1) * (1 if k[2] else -1) * 1e4 if a and b else None, "结论": "一致" if a == b else "只有影子" if not b else "只有模拟盘" if not a else "股数不同"})
+        out.append({"目标时刻": k[0], "代码": k[1], "买卖": "买" if k[2] else "卖", "影子股数": a, "模拟盘股数": b, "影子价": pa, "模拟盘价": pb, "差bp（正＝模拟盘更差）": (pb / pa - 1) * (1 if k[2] else -1) * 1e4 if a and b else None, "结论": "一致" if a and b and abs(a - b) <= max(1, .02 * a) else "只有影子" if not b else "只有模拟盘" if not a else "股数不同"})
     return out
 
 
 def accept(days, pairs, need=20):
-    """执行验收。days：judge 的结果；pairs：match_b 的结果。天数不够、有任何拦路问题，都不写通过；通过也只是执行合格，不是策略有效。"""
+    """执行验收。days：judge 的结果；pairs：match 的结果。天数不够、有任何拦路问题，都不写通过；通过也只是执行合格，不是策略有效。"""
     block, n = [], len(days)
     good = sum(d["当场判断完整"] and d["各版本可配对"] and d["模拟成交可核对"] for d in days)
     if n < need:
@@ -348,17 +344,17 @@ def summary():
         ev = [f"{e['类']}：{e['说明']}" for e in S.read(BOOKS / f"{d}.events.jsonl")]
         a, b = (h.iloc[0].A, h.iloc[0].参照) if len(h) else (None, None)
         out.append(S.judge(d, rows, [{"状态": word.get(k, "不明")} for k in o.模拟_状态], a, b, faults=[e for e in ev if not e.startswith("重复启动")], replay=True, versions=tuple(RULES), money=dict.fromkeys(RULES, MONEY)) | {"事件": "；".join(ev)})
-        pairs += [{"日期": d} | p for p in match_b(rows, o)]
+        pairs += [{"日期": d} | p for p in match(rows, o)]
         nav.append({"日期": d} | {v: next((r["净值"] for r in reversed(rows) if r["版本"] == v), None) for v in RULES})
     if not out:
         return print("还没有要归类的日子")
     pd.DataFrame(out).to_csv(HERE / "days.csv", index=False)
     pd.DataFrame(nav).to_csv(HERE / "nav.csv", index=False)
-    pd.DataFrame(pairs).to_csv(HERE / "reconcile_B.csv", index=False)
+    pd.DataFrame(pairs).to_csv(HERE / "reconcile_paper.csv", index=False)
     (HERE / "accept.json").write_text(json.dumps({str(k): accept(out, pairs, k) for k in (20, 60)}, ensure_ascii=False, indent=1))
     print(json.dumps(S.count(out), ensure_ascii=False))
     print("最近一天：", nav[-1], out[-1]["原因"] or "没有异常")
-    print("B 影子和模拟盘：", pd.Series([p["结论"] for p in pairs if p["日期"] == days[-1]]).value_counts().to_dict())
+    print(f"{PAPER} 影子和模拟盘：", pd.Series([p["结论"] for p in pairs if p["日期"] == days[-1]]).value_counts().to_dict())
 
 
 if __name__ == "__main__":

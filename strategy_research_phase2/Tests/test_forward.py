@@ -66,7 +66,7 @@ def order(day, m, s, q, price, tag="ea-"):
 def real_frames(a, b):
     """缓存里的真实分钟线，只取这几天。"""
     out = {}
-    for s, f in {"QQQ": "QQQ", "TQQQ": "TQQQ", "QQQM": "rawmin_QQQM", "SGOV": "rawmin_SGOV"}.items():
+    for s, f in {"QQQ": "QQQ", "TQQQ": "TQQQ", "QQQM": "rawmin_QQQM", "SGOV": "rawmin_SGOV", "IEF": "IEF"}.items():
         if s not in FULL:
             FULL[s] = pd.read_pickle(F.ev.US / f"{f}.pkl")
         out[s] = FULL[s].loc[str(a):str(b)]
@@ -102,7 +102,7 @@ def go(fake, day, at="16:30"):
 def rehearse(mp, tmp, a, b):
     """a 到 b 假装是前向：逐日增量跑一遍，再和引擎一次性整段跑（原封不动的 ev.data）逐格比。
     券商的单子用引擎的成交造（滑点放进成交价），所以 A 的账也必须和 B 一分不差。"""
-    D, desk = F.ev.data(), F.ev.Desk()
+    D, desk = F.base()[0], F.ev.Desk()
     T, L = desk.run(start=a, end=b, log=True)
     close = {s: pd.Series(D[s]["close"], D["days"]) for s in F.SYM}
     cal = {str(d.date()): "13:00" if h else "16:00" for d, h in zip(D["days"], D["half"]) if a <= str(d.date()) <= b}
@@ -141,7 +141,7 @@ DAYS = ["2026-12-23", "2026-12-24", "2026-12-28", "2026-12-29"]
 @pytest.fixture
 def world(monkeypatch, tmp_path):
     """冻结日起四天的随机行情（24 日半天、25 日休市）。"""
-    D, rng, frames, close = F.ev.data(), np.random.default_rng(1), {s: [] for s in F.SYM}, {s: {} for s in F.SYM}
+    D, rng, frames, close = F.base()[0], np.random.default_rng(1), {s: [] for s in F.SYM}, {s: {} for s in F.SYM}
     p = {s: float(D[s]["c"][-1, 389]) for s in F.SYM}
     for d in DAYS:
         z = rng.normal(0, 6e-4, 390)
@@ -313,6 +313,30 @@ def test_v1_day_then_v2(world):
     r = F.read("reconcile").set_index(["日期", "项目"])
     assert {r.结论[d, "信号"] for d in DAYS[:3]} == {"一致"} and list(F.read("daily_A").版本) == ["daybot_v1.py"] + ["daybot_v2.py"] * 2
     assert "；QQQ " in r.说明[DAYS[0], "订单"] and "TQQQ" not in r.说明[DAYS[0], "订单"] and "SGOV" in r.说明[DAYS[2], "订单"] and "SGOV" not in r.说明[DAYS[0], "订单"]  # v1 不买短债
+
+
+def test_v4_month_end(monkeypatch, tmp_path):
+    """12-28 起的新机器人：拿影子账 G 的单子当券商成交（跨月末、含半天市），七项对账都要一致；漏了换国债那一单要报。"""
+    sys.path.insert(0, str(F.ev.ROOT / "forward_live"))
+    import test_recorder as O
+    a, b = "2026-11-24", "2026-12-01"
+    D, days = O.DESK.D, O.DESK.days
+    px = lambda i, m, s, q: float(D[s]["o"][i, m]) * (1 + np.sign(q) * O.BP * 1e-4)
+    o = [order(str(days[i].date()), int(m), s, q, px(i, m, s, q)) for i, m, s, q in O.replay("G", a, b)[0]]
+    assert {x["symbol"] for x in o} >= {"SGOV", "IEF"}
+    keep = [i for i, d in enumerate(days) if a <= str(d.date()) <= b]
+    cal = {str(days[i].date()): "13:00" if D["half"][i] else "16:00" for i in keep}
+    divs = [{"symbol": s, "ex_date": str(days[i].date()), "rate": float(D[s]["div"][i])} for s in F.SYM for i in keep if D[s]["div"][i]]
+    for miss in (False, True):
+        fake = Fake(real_frames(a, b), {s: pd.Series(D[s]["close"], days) for s in F.SYM}, cal, [x for x in o if not (miss and x["symbol"] == "IEF" and x["side"] == "buy")], divs)
+        (tmp_path / str(miss)).mkdir()
+        setup(monkeypatch, tmp_path / str(miss), fake, a)
+        F.CFG["A"]["冻结版本"] = {a: "daybot_v4.py"}
+        for d in cal:
+            go(fake, d)
+        r = F.read("reconcile")
+        bad = set(r[r.结论 != "一致"].项目)
+        assert bad == (bad & {"订单", "目标持仓"} if miss else set()) and bool(bad) == miss, r[r.结论 != "一致"].to_string()
 
 
 def test_crash_leaves_a_note(world, monkeypatch):

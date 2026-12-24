@@ -18,7 +18,7 @@ import test_forward as T  # noqa
 from test_forward import DAYS, world  # noqa  四天随机行情：12-23、12-24 半天、12-28、12-29
 
 F, G, CAND = M.F, M.G, M.F.CAND
-BP = {"TQQQ": {"normal": 1.8, "swing_1551": 2.0, "flat_1559": 3.0}, "QQQM": {"normal": .8}, "SGOV": {"normal": .5}}
+BP = {"TQQQ": {"normal": 1.8, "swing_1551": 2.0, "flat_1559": 3.0}, "QQQM": {"normal": .8}, "SGOV": {"normal": .5}, "IEF": {"normal": .6}}
 
 
 def point(mp, tmp, first, pair):
@@ -300,7 +300,7 @@ def test_pending_until_days_are_there(w3):
 # ---------- 历史回放 ----------
 def replay(mp, out, a, b, limit=1e9):
     """a 到 b 假装是前向。逐日跑进 out/逐日，整段一次跑进 out/整段。机器人日志用引擎的信号造，只是为了走通那条路。"""
-    D, desk = F.ev.data(), F.ev.Desk()
+    D, desk = F.base()[0], F.ev.Desk()
     whole = {("B", 1.0): desk.run(start=a, end=b), ("C", 1.0): desk.run(start=a, end=b, thr=.4), ("D", 1.0): desk.run(start=a, end=b, thr=.4, trade="QQQ"), ("C", 0.0): desk.run(start=a, end=b, thr=.4, bp=0)}
     _, L = desk.run(start=a, end=b, log=True)
     k = [i for i, d in enumerate(D["days"]) if a <= str(d.date()) <= b]
