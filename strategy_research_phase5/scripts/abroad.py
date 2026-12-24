@@ -1,5 +1,7 @@
 """十一戊：日内规则原样换到别国指数，各按当地现货时段。行情 HistData 差价合约。python3 abroad.py → results/十一戊.csv、十一戊_逐年.csv
-先自检：同一段代码跑纳指，要和 before2016.play_ 逐日相等。"""
+先自检：同一段代码跑纳指，要和 before2016.play_ 逐日相等。python3 abroad.py clock 只核对时间戳。
+哪天算整天：开盘 10 分钟和收盘前 30 分钟都有报价、全天至少四成分钟有报价。头一版要求七成七，会把冷清的日子剔掉（日经早年剔了九成），等于偷看当天，看成绩之前改的。"""
+import sys
 import zipfile
 from concurrent.futures import ProcessPoolExecutor
 
@@ -9,11 +11,8 @@ MK = {"标普 500": ("SPXUSD", "America/New_York", 570, 390), "德国 DAX": ("GR
       "英国富时 100": ("UKXGBP", "Europe/London", 480, 510), "日经 225": ("JPXJPY", "Asia/Tokyo", 540, 360), "恒生": ("HKXHKD", "Asia/Hong_Kong", 570, 390), "澳洲 200": ("AUXAUD", "Australia/Sydney", 600, 360)}
 
 
-def grid(sym, tz, op, T):
-    """→ 天 × T 分钟的开高低收、有没有报价；另返回每周开盘那一下是不是落在该在的时刻。"""
-    f = HD / f"{sym}_local.pkl"
-    if f.exists():
-        return pd.read_pickle(f)
+def raw(sym, tz, op):
+    """→ 分钟线（t 换成当地时间）和离开盘几分钟。HistData 的时间戳 2018 年以前是纽约当地，2019 年起是伦敦减 5 小时。"""
     x = []
     for y in range(ALL[0], ALL[1] + 1):
         p = HD / f"{sym}_{y}.zip"
@@ -21,16 +20,30 @@ def grid(sym, tz, op, T):
         z = zipfile.ZipFile(p); d = pd.read_csv(z.open(next(n for n in z.namelist() if n.endswith(".csv"))), sep=";", header=None, names=list("tohlcv")); t = pd.to_datetime(d.t, format="%Y%m%d %H%M%S")
         u = t.dt.tz_localize("America/New_York", ambiguous="NaT", nonexistent="NaT") if y < 2019 else (t + pd.Timedelta(hours=5)).dt.tz_localize("Europe/London", ambiguous="NaT", nonexistent="NaT")
         d["t"] = u.dt.tz_convert(tz).dt.tz_localize(None); x.append(d.dropna(subset=["t"]))
-    d = pd.concat(x); m = (d.t.dt.hour * 60 + d.t.dt.minute - op).to_numpy(); day = d.t.dt.normalize()
-    rg = ((d.h - d.l) / d.c).to_numpy(); wk = day.dt.to_period("W")  # 时间戳核对：开盘后 5 分钟的高低差 ÷ 前 10 分钟，和早晚一小时比
-    s = {o: pd.Series(rg[(m >= o) & (m < o + 5)]).groupby(wk[(m >= o) & (m < o + 5)].to_numpy()).mean() / pd.Series(rg[(m >= o - 10) & (m < o)]).groupby(wk[(m >= o - 10) & (m < o)].to_numpy()).mean() for o in (-60, 0, 60)}
-    s = pd.DataFrame(s); jump = s.idxmax(axis=1); clock = jump.groupby([p.year for p in jump.index]).value_counts(normalize=True).unstack().fillna(0)
+    d = pd.concat(x)
+    return d, (d.t.dt.hour * 60 + d.t.dt.minute - op).to_numpy()
+
+
+def clock(n):
+    """时间戳核对：每天头一笔报价离现货开盘几分钟（年中位，和它差 3 分钟以内的天数占比）；每周波动最大的 5 分钟是不是现货开盘。"""
+    sym, tz, op, _ = MK[n]; d, m = raw(sym, tz, op); k = (m >= -125) & (m < 125); d, m = d[k], m[k]; day = d.t.dt.normalize()
+    head = pd.Series(m).groupby(day.to_numpy()).min(); mid = head.groupby(head.index.year).transform("median")
+    five = ((d.h - d.l) / d.c).groupby([d.t.dt.to_period("W").to_numpy(), m]).mean().unstack().T.rolling(5).mean().T.shift(-4, axis=1); at = five.dropna(how="all").idxmax(axis=1)
+    return n, pd.DataFrame({"头一笔离开盘": mid.groupby(mid.index.year).first(), "和它一样的天": ((head - mid).abs() <= 3).groupby(head.index.year).mean(), "开盘波动最大的周": (at.abs() <= 3).groupby([p.year for p in at.index]).mean()})
+
+
+def grid(sym, tz, op, T):
+    """→ 天 × T 分钟的开高低收、有没有报价、哪天算整天。"""
+    f = HD / f"{sym}_local.pkl"
+    if f.exists():
+        return pd.read_pickle(f)
+    d, m = raw(sym, tz, op); day = d.t.dt.normalize()
     ok = (m >= 0) & (m < T) & (day.dt.dayofweek < 5).to_numpy(); dd = pd.DatetimeIndex(sorted(day[ok].unique())); i = dd.get_indexer(day[ok])
     r = {k: np.full((len(dd), T), np.nan) for k in "ohlc"}
     for k in "ohlc":
         r[k][i, m[ok]] = d[k].to_numpy(float)[ok]
     got = ~np.isnan(r["c"]); c = pd.Series(r["c"].ravel()).ffill().to_numpy().reshape(-1, T); prev = np.c_[c[:, :1], c[:, :-1]]
-    out = dict(O=r["o"], c=c, h=np.where(got, r["h"], prev), l=np.where(got, r["l"], prev), got=got, days=dd, full=(got.mean(1) >= .77) & got[:, :10].any(1) & got[:, -30:].any(1), clock=clock)
+    out = dict(O=r["o"], c=c, h=np.where(got, r["h"], prev), l=np.where(got, r["l"], prev), got=got, days=dd, full=(got.mean(1) >= .4) & got[:, :10].any(1) & got[:, -30:].any(1))
     pd.to_pickle(out, f)
     return out
 
@@ -75,16 +88,18 @@ def walkT(W, at, O, C, thr):
 
 
 def one(n):
-    r = grid(*MK[n]); return n, rule(r, MK[n][3]), r["clock"]
+    r = grid(*MK[n]); return n, rule(r, MK[n][3])
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["clock"]:
+        with ProcessPoolExecutor(3) as ex: got = dict(ex.map(clock, MK))
+        t = pd.concat(got, names=["市场", "年"]); t.to_csv(RES / "十一戊_时间戳.csv", encoding="utf-8-sig"); print(t.unstack("市场").round(2).to_string()); raise SystemExit
     a = load(); b = rule({"O": a["raw_o"], "c": a["c"], "h": a["h"], "l": a["l"], "got": a["v"] > 0, "days": a["days"], "full": ~a["half"] & (a["bars"] > 380)}, 390); p = play_(a, "x", a["raw_o"]); j = b.index.intersection(p.index)
     gap = (b.loc[j] - p.loc[j]).abs().max().max(); print("自检：和 before2016 逐日最大差", gap, "天数", len(j), len(p)); assert gap < 1e-6
     with ProcessPoolExecutor(3) as ex: got = list(ex.map(one, MK))
     rows, yr = [], {}; T_ = lambda x: sh(x) * (len(x) / 252) ** .5
-    for n, x, clock in got:
-        print(n, "开盘跳动落在对的时刻的周数占比", clock.get(0, pd.Series(0, clock.index)).round(2).to_dict())
+    for n, x in got:
         e = x.毛 - x.换 * 1e-4; y = e.groupby(e.index.year).sum(); y = y[e.groupby(e.index.year).size() > 60]; yr[n] = y; jj = x.index.intersection(p.index)
         rows.append({"市场": n, "天": len(x), "不算成本每年": x.毛.mean() * 252, "不算成本夏普": sh(x.毛), "不算成本 t": T_(x.毛), "扣 1bp 夏普": sh(e), "扣 2bp 夏普": sh(x.毛 - x.换 * 2e-4), "2010–2018 扣 1bp": sh(e[:"2018"]), "2019–2025 扣 1bp": sh(e["2019":]), "为正的年份": (y > 0).mean(), "每天换手": x.换.mean(), "和纳指日内相关": np.corrcoef(x.毛[jj], p.毛[jj])[0, 1]})
     t = pd.DataFrame(rows); t.to_csv(RES / "十一戊.csv", index=False, encoding="utf-8-sig"); print(t.round(3).to_string()); print("不算成本为正", (t.不算成本夏普 > 0).sum(), "/", len(t), "平均 t", round(t["不算成本 t"].mean(), 2))
