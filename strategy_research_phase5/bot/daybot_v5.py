@@ -6,6 +6,7 @@
 【闲钱】剩下的钱买短期国债基金 SGOV 收利息；每月最后 5 个交易日换成 7–10 年国债基金 IEF，月末那天换回。跟波段一起调。
 【备胎】TQQQ 那天借不到券（券商标着不好借，或者做空单被拒），当天要做空时改买反向基金 SQQQ，同样大小的钱。
 账户里别的不碰。
+【保险单】手里有日内仓，就在券商那边挂一张等量的收盘竞价平仓单；程序死在半路，券商 16:00 也会替它平掉，不带着杠杆过夜。每次动手前先撤，15:45 撤掉不再挂（15:50 以后券商不收也不好撤）。
 【漏平】15:59 没平掉、或者中途死机过了收盘才重开，就在盘后用限价单接着平，试到 19:55。
 【账】从 START 美元起，只按自己下的单（编号 ea- 开头）算盈亏，再扣模拟盘不收的借款利息和卖出规费，加上模拟盘不发的分红。两套合计最多 1.9 倍本金（券商给 4 倍也不用满，回撤小得多）。
 python3 daybot.py         跑完今天（中途断了重开就行，仓位以账户里的为准）
@@ -183,10 +184,10 @@ def equity():
     return cash + sum(n * price_of(s) for s, n in have.items() if n)
 
 
-def order(symbol, qty, limit=None):
-    """limit：盘后才用，盘后只收限价单。"""
+def order(symbol, qty, limit=None, tif="day"):
+    """limit：盘后才用，盘后只收限价单。tif="cls"：只在收盘竞价成交。"""
     kind = {"type": "limit", "limit_price": f"{limit:.2f}", "extended_hours": True} if limit else {"type": "market"}
-    call("POST", f"{BROKER}/orders", {"symbol": symbol, "qty": str(abs(qty)), "side": "buy" if qty > 0 else "sell", "time_in_force": "day", "client_order_id": f"ea-{symbol}-{time.time_ns()}"} | kind)
+    call("POST", f"{BROKER}/orders", {"symbol": symbol, "qty": str(abs(qty)), "side": "buy" if qty > 0 else "sell", "time_in_force": tif, "client_order_id": f"ea-{symbol}-{time.time_ns()}"} | kind)
 
 
 def most():
@@ -249,10 +250,31 @@ def settle(want, symbol=TRADE):
     raise RuntimeError(f"30 秒还没成交到 {want} 股")
 
 
+def mine(symbols):
+    """自己还挂着没成交的单。"""
+    return [o for o in call("GET", f"{BROKER}/orders?status=open&symbols={symbols}") if o["client_order_id"].startswith("ea-")]
+
+
 def cancel(symbols):
-    for o in call("GET", f"{BROKER}/orders?status=open&symbols={symbols}"):
-        if o["client_order_id"].startswith("ea-"):
-            call("DELETE", f"{BROKER}/orders/{o['id']}")
+    for o in mine(symbols):
+        call("DELETE", f"{BROKER}/orders/{o['id']}")
+
+
+def guard(on):
+    """保险单和手里的日内仓对齐；on=False 只撤。撤不掉就报错，这次不动手，免得和它重复平。"""
+    for s in (TRADE, INVERSE):
+        want = -held(s) if on else 0
+        if [(o["time_in_force"], o["side"], int(float(o["qty"]))) for o in mine(s)] == [("cls", "buy" if want > 0 else "sell", abs(want))]:
+            continue
+        cancel(s)
+        for _ in range(10):
+            if not mine(s):
+                break
+            time.sleep(1)
+        else:
+            raise RuntimeError(f"{s} 的挂单撤不掉")
+        if want:
+            order(s, want, tif="cls")
 
 
 def target(today, past, m):
@@ -283,6 +305,7 @@ def follow(full, way):
         part = lambda s, n: n / full[s] * (-1 if s == INVERSE else 1)
         if abs(part(use, want) - sum(part(s, n) for s, n in now.items())) < KEEP - 1e-9 / full[use]:
             return
+    guard(False)
     for s in full:
         if s != use and now[s]:
             move(0, s)
@@ -299,6 +322,7 @@ def flat():
     """日内仓位必须平掉，失败就每 5 秒再来，最多试 10 次。返回平干净了没有。"""
     for _ in range(10):
         try:
+            guard(False)
             move(0)
             move(0, INVERSE)
             return True
@@ -309,10 +333,12 @@ def flat():
 
 
 def late_flat():
-    """收盘了日内仓还在：盘后限价单接着平，一次比一次多让 0.5%，最多让 5%，试到 19:55。"""
-    give = 0
+    """收盘了日内仓还在：先等收盘竞价走完（保险单可能正在成交），再用盘后限价单接着平，一次比一次多让 0.5%，最多让 5%，试到 19:55。"""
+    give, now = 0, datetime.now(NY)
+    time.sleep(max((now.replace(hour=16, minute=1, second=0) - now).total_seconds(), 0))
     while (now := datetime.now(NY)).hour * 60 + now.minute < 1195:
         try:
+            cancel(f"{TRADE},{INVERSE}")
             left = {s: n for s in (TRADE, INVERSE) if (n := held(s))}
             if not left:
                 return print(f"{now:%H:%M:%S} 盘后平干净了", flush=True)
@@ -361,7 +387,10 @@ def main(look):
             return print(f"还没开盘。昨天收盘时波段该拿 {vote(closes(now)) * SWING_CAP:.0%}，现在 {held(SWING)} 股")
         m -= (m - 29) % 5
         return print(f"日内判断 {target(day, past, m):.2f}，持仓 {held()} 股 {TRADE}、{held(INVERSE)} 股 {INVERSE}；波段该拿 {vote(closes(now) + [close_at(day, m)]) * SWING_CAP:.0%}，现在 {held(SWING)} 股")
-    cancel(",".join(OURS))  # 上次死掉时可能还挂着单
+    try:
+        cancel(",".join(OURS))  # 上次死掉时可能还挂着单
+    except Exception as e:
+        print(f"{now:%H:%M:%S} 旧单没撤掉：{e}", flush=True)
     if now < open_ + timedelta(minutes=29) and (held() or held(INVERSE)):  # 日内的不该过夜，有就是昨天漏平的
         time.sleep(max((open_ + timedelta(seconds=5) - now).total_seconds(), 0))
         flat()
@@ -395,6 +424,10 @@ def main(look):
             follow(full, way)
         except Exception as e:  # 这次没做成，5 分钟后按账户实际仓位再来
             print(f"{datetime.now(NY):%H:%M:%S} 出错：{e}", flush=True)
+        try:
+            guard(m < 374)  # 374 是 15:45 那次
+        except Exception as e:
+            print(f"{datetime.now(NY):%H:%M:%S} 保险单没弄好：{e}", flush=True)
     late_flat() if held() or held(INVERSE) else None
     have = {k: held(k) for k in OURS}
     print(f"收工，这本账 {equity():,.0f} 美元（起始 {START:,}），{have}{'' if have == ledger()[1] else '，！！和账本对不上，有别的程序或人动过'}", flush=True)

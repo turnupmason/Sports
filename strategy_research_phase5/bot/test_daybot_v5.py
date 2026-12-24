@@ -26,7 +26,7 @@ def load(tmp, share=False):
 
 class World:
     """一整天：行情是随机走出来的，券商按 rules 出各种毛病。"""
-    def __init__(self, bot, start="09:24", easy=True, reject_short=False, dead_close=(), qty=None, drift=0.0, seed=4):
+    def __init__(self, bot, start="09:24", easy=True, reject_short=False, dead_close=(), qty=None, drift=0.0, seed=4, stuck=False, dies=None):
         n, rng = 30, np.random.default_rng(seed)
         self.bot, self.days = bot, [t.date() for t in pd.bdate_range("2026-03-16", periods=n)]
         step = rng.normal(0, .0008, (n, 390)); step[-1] += drift
@@ -35,6 +35,7 @@ class World:
         self.t = real(*self.days[-1].timetuple()[:3], *map(int, start.split(":")), tzinfo=bot.NY)
         self.qty = dict.fromkeys(bot.OURS, 0) | (qty or {})
         self.easy, self.reject_short, self.dead_close, self.orders, self.log, self.pending = easy, reject_short, dead_close, [], [], []
+        self.stuck, self.dies, self.resting = stuck, dies, {}  # stuck：挂单撤不掉；dies：几点死机；resting：等收盘竞价的单
         self.price = {"TQQQ": 50.0, "SQQQ": 20.0, "QQQM": 200.0, "SGOV": 100.0, "IEF": 95.0, "QQQ": 100.0}
         w = self
 
@@ -43,18 +44,34 @@ class World:
             def now(cls, tz=None):
                 return w.t
         bot.datetime, bot.send, bot.bars, bot.closes = Now, self.send, self.bars, lambda now: list(c[:-1, -1]) * 3
-        bot.time.sleep = lambda s: setattr(w, "t", w.t + timedelta(seconds=s))
+
+        def sleep(s):
+            if hasattr(bot, "guard") and s > 60 and f"{w.t:%H:%M}" < "15:45":  # 要睡到下一格了：保险单必须和仓位正好对上
+                assert w.resting == {k: -w.qty[k] for k in ("TQQQ", "SQQQ") if w.qty[k]} or w.stuck
+            w.t += timedelta(seconds=s)
+            if w.dies and f"{w.t:%H:%M}" >= w.dies:
+                raise KeyboardInterrupt
+        bot.time.sleep = sleep
 
     def bars(self, start, end, feed):
         open_ = lambda d: real(*d.timetuple()[:3], 9, 30, tzinfo=self.bot.NY)
         return {d: {m: b for m, b in x.items() if open_(d) + timedelta(minutes=m + 1) <= end} for d, x in self.book.items() if d >= start.date()}
 
+    def auction(self):
+        """16:00 收盘竞价：挂着的保险单成交。"""
+        if f"{self.t:%H:%M}" >= "16:00":
+            for s in list(self.resting):
+                self.qty[s] += self.resting.pop(s)
+
     def send(self, method, url, body=None):
+        self.auction()
         if method == "DELETE":
-            return self.pending.pop()
+            if self.stuck: raise RuntimeError("DELETE orders 返回 422：撤不掉")
+            return self.pending.pop() if self.pending else self.resting.pop(url.split("/")[-1])
         if method == "GET":
             if "calendar" in url: return [{"date": str(d), "close": "16:00"} for d in self.days]
-            if "status=open" in url: return [{"id": "9", "client_order_id": p} for p in self.pending]
+            if "status=open" in url:
+                return [{"id": "9", "client_order_id": p} for p in self.pending] + [{"id": s, "client_order_id": "ea-x", "time_in_force": "cls", "side": "buy" if n > 0 else "sell", "qty": str(abs(n))} for s, n in self.resting.items() if s in url.split("symbols=")[1].split(",")]
             if "/orders?" in url: return self.orders
             if url.endswith("/account"): return {"multiplier": "2"}
             if url.endswith("/positions"): return [{"symbol": k, "qty": str(v)} for k, v in self.qty.items() if v]
@@ -64,6 +81,10 @@ class World:
             return {"corporate_actions": {}}
         s, n = body["symbol"], int(body["qty"]) * (1 if body["side"] == "buy" else -1)
         hm = f"{self.t:%H:%M}"
+        assert s not in self.resting, "有挂单时券商不许再下"
+        if body["time_in_force"] == "cls":
+            assert hm < "15:50" and body["type"] == "market" and n == -self.qty[s]; self.resting[s] = n
+            return
         if s in ("TQQQ", "SQQQ"):
             if "15:59" <= hm < "16:00" and "15:59" in self.dead_close: raise RuntimeError("断网")
             if self.reject_short and s == "TQQQ" and self.qty[s] + n < 0: raise RuntimeError("POST orders 返回 403：不能做空")
@@ -156,3 +177,23 @@ def test_split_in_ledger(tmp_path):
     bot.send = lambda m, u, b=None: {"corporate_actions": {"forward_splits": [{"ex_date": "2026-12-28", "symbol": "QQQM", "new_rate": 2, "old_rate": 1}], "reverse_splits": [{"ex_date": "2026-12-29", "symbol": "SGOV", "new_rate": 1, "old_rate": 2}], "cash_dividends": [{"ex_date": "2026-12-30", "symbol": "QQQM", "rate": .5}]}} if "corporate-actions" in u else keep(m, u, b)
     cash, have = bot.ledger()
     assert have["QQQM"] == 20 and have["SGOV"] == 5 and abs(cash - (10_000 - 2000 - 1100 + 20 * .5)) < 1e-9
+
+
+@pytest.mark.parametrize("easy", [True, False])
+def test_dies_midday_broker_flattens(tmp_path, easy):
+    """手里有日内仓时死机，再没人重开：保险单在收盘竞价平掉。v4 会带着杠杆过夜。"""
+    full = load(tmp_path); w = day_of(full, World(full, easy=easy, drift=-.0004))
+    when = next(t for t, s, q in w.log if s in ("TQQQ", "SQQQ") and q)
+    bot = load(tmp_path); w = World(bot, easy=easy, drift=-.0004, dies=f"{int(when[:2])}:{int(when[3:]) + 1:02d}")
+    with pytest.raises(KeyboardInterrupt):
+        bot.main(False)
+    assert w.qty["TQQQ"] or w.qty["SQQQ"]
+    w.t = w.t.replace(hour=16, minute=0); w.auction()
+    assert w.qty["TQQQ"] == w.qty["SQQQ"] == 0
+
+
+def test_guard_cannot_be_cancelled(tmp_path):
+    """保险单怎么都撤不掉：那就不再动手，等它在收盘竞价平掉，不会平两次。"""
+    bot = load(tmp_path); w = day_of(bot, World(bot, drift=-.0004, stuck=True))
+    assert w.qty["TQQQ"] == w.qty["SQQQ"] == 0 and not w.resting
+    assert sum(s == "TQQQ" for _, s, _ in w.log) == 1 and not any(s == "QQQM" for _, s, _ in w.log)
