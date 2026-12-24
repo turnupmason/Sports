@@ -51,10 +51,25 @@ def play(v, bp=None, **o):
     return (*a, a[0].attrs.pop("分钟")) if o.get("keep") else a  # keep：最后多返回一份每分钟净值
 
 
-def intraday_dd(lo, hi_in, dd_in, c, start):
-    """逐分钟回撤，由每天的（最低、当天内最大跌幅、最高）合成，和逐分钟算完全一样。返回每天看到的最深回撤。"""
-    pk = np.r_[start, np.maximum.accumulate(np.maximum(np.maximum(hi_in, c), start))[:-1]]
-    return np.maximum(1 - lo / pk, dd_in)
+# 券商接口 2026-12-24 只读查到的要求（/v2/assets）：TQQQ 多 75%、空 100%；QQQ、QQQM、SGOV 30%。初始按 50% 和维持两者取大。
+MAINT = {"TQQQ": (.75, 1.0), "QQQ": (.30, .30), "QQQM": (.30, .30), "SGOV": (.30, .30)}
+INIT = {k: tuple(max(x, .5) for x in v) for k, v in MAINT.items()}
+
+
+def margin(v, T, mv, R=INIT):
+    """→ 每分钟要押的钱÷净值；哪些分钟开着市"""
+    x, y, b = mv[..., 0], mv[..., 1], mv[..., 2]
+    live = np.ones(x.shape, bool)
+    live[half[days.get_indexer(T.index)], 210:] = False
+    s = DAY(v)
+    return (np.maximum(x, 0) * R[s][0] + np.maximum(-x, 0) * R[s][1] + y * R["QQQM"][0] + b * R["SGOV"][0]) / mv.sum(2), live
+
+
+def gap(v, T, mv):
+    """登记文件里的“保证金缺口分钟”：按初始要求算。"""
+    u, live = margin(v, T, mv)
+    over = (u > 1) & live
+    return {"初始保证金最高占净值": u[live].max(), "初始保证金缺口分钟": int(over.sum()), "初始保证金缺口天数": int(over.any(1).sum())}
 
 
 def line(T, m0=MONEY):

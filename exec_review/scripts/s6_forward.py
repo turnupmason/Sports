@@ -37,6 +37,13 @@ def rules():
     return save(pd.DataFrame(rows), "s6_13条规则")
 
 
+def paper():
+    """2026-12-23 模拟盘的 8 单，对当时买卖中间价。模拟成交不是真成交。"""
+    o = pd.read_csv(ROOT / "strategy_research_phase2/Forward_Testing/records/orders_A.csv")
+    c = ["日期", "信号产生时间", "代码", "买卖", "委托股数", "报价_买一", "报价_卖一", "模拟_提交时间", "模拟_成交时间", "模拟_等待秒", "模拟_成交价", "模拟_状态", "偏差_模拟成交对真实报价中间bp"]
+    return save(o[c].assign(标签="模拟盘回报，不能证明真实滑点"), "s6_模拟盘成交")
+
+
 def days_():
     f = sorted((ROOT / "forward_live/records").glob("20*.jsonl"))
     r = {"正式记录从哪天起": "2026-12-28", "正式前向天数": len(f), "20 天执行验收": "还不能判", "60 天执行验收": "还不能判", "126、252、504 天复查": "还不能判", "机器人自己跑过的日子": "2026-12-23 一天（旧版规则、QQQ 成交，当天重启过，只作参考，不算正式）", "回放能不能顶替": "不能，第二版会拒收事后补写的行"}
@@ -46,4 +53,5 @@ def days_():
 if __name__ == "__main__":
     if sys.argv[1:] == ["ask"]:
         print(json.dumps(ask(), ensure_ascii=False)[:600])
-    print(rules().to_string()); print(days_().to_string())
+    for t in (rules(), paper(), days_()):
+        print(t.to_string())

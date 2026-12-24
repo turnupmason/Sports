@@ -5,12 +5,9 @@ import sys
 import numba as nb
 
 from base import *  # noqa
-from base import BP, E, K, M, VS, days, half, line, play, px, save
+from base import BP, E, INIT, K, MAINT, M, VS, days, half, line, margin, play, px, save
 
 FEE = M.CFG["costs"]["sell_fee"]
-# 券商接口 2026-12-24 只读查到的要求（/v2/assets）：TQQQ 多 75%、空 100%；QQQ、QQQM、SGOV 30%。初始按 50% 和维持两者取大。
-MAINT = {"TQQQ": (.75, 1.0), "QQQ": (.30, .30), "QQQM": (.30, .30), "SGOV": (.30, .30)}
-INIT = {k: tuple(max(x, .5) for x in v) for k, v in MAINT.items()}
 clock = lambda ix, z: f"{ix[z // 391].date()} " + ("收盘" if z % 391 == 390 else f"{9 + (30 + z % 391) // 60:02d}:{(30 + z % 391) % 60:02d}")
 
 
@@ -78,8 +75,7 @@ def minute():
                     f"日内腿那分钟没成交、沿用旧价的比例": stale[0], "QQQM 沿用旧价的比例": stale[1], "SGOV 沿用旧价的比例": stale[2], "最低点那分钟有没有用旧价": "有" if lowm % 391 < 390 and any(o[lowm // 391, lowm % 391] and p[lowm // 391, lowm % 391] != 0 for o, p in zip(O, (x, y, b))) else "没有"})
         # 保证金：和倍数分开看
         for n_, R in (("初始（开新仓要看它）", INIT), ("维持（低于它会被追缴）", MAINT)):
-            need = (np.maximum(x, 0) * R[s][0] + np.maximum(-x, 0) * R[s][1] + y * R["QQQM"][0] + b * R["SGOV"][0])
-            u = need / nv
+            u, _ = margin(v, T, mv, R)
             z = L[(L.状态 != 3) & (L.腿 < 2)]
             z = z[np.abs(z.原仓 + z.股数) > np.abs(z.原仓)]
             zi, zm = ix.get_indexer(z.日期), z.成交分钟.astype(int).to_numpy()

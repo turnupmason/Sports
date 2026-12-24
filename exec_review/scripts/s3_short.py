@@ -4,7 +4,7 @@ import sys
 from concurrent.futures import ProcessPoolExecutor
 
 from base import *  # noqa
-from base import E, K, M, VS, days, half, line, play, save
+from base import E, K, M, VS, days, gap, half, line, play, save
 
 n, KN = len(days), 71  # 全日历天数；每天 71 个判断时刻
 rng = lambda *a: np.random.default_rng([SEED, *a])
@@ -56,9 +56,9 @@ def fixed_one(v):
     base = play(v)[0]
     n0 = base.nav.shift().fillna(1e4)
     for k, o in cases(v).items():
-        T, _, L = play(v, log=True, **o)
+        T, _, L, mv = play(v, log=True, keep=True, **o)
         assert E.balance(T) < 1e-9 and ("dend" in o or (T.收盘残留日内倍 > 0).sum() == 0 or "part" in o), k  # 除了专门让它过夜的场景，15:59 必须平得掉
-        d = {"版本": v, "场景": k, **line(T), "空仓最大等效倍": T.空仓最大等效倍.max(), "不许新开空的天数": int((o["ban"][K] < 390).sum()) if "ban" in o else 0, "从多直接翻空的单数": int(((L.腿 == 0) & (L.原仓 > 0) & (L.原仓 + L.股数 < 0) & (L.状态 != 3)).sum()), "少赚的空头毛利（占净值合计）": (base.空头毛利 / n0).sum() - (T.空头毛利 / T.nav.shift().fillna(1e4)).sum(),
+        d = {"版本": v, "场景": k, **line(T), **gap(v, T, mv), "空仓最大等效倍": T.空仓最大等效倍.max(), "不许新开空的天数": int((o["ban"][K] < 390).sum()) if "ban" in o else 0, "从多直接翻空的单数": int(((L.腿 == 0) & (L.原仓 > 0) & (L.原仓 + L.股数 < 0) & (L.状态 != 3)).sum()), "少赚的空头毛利（占净值合计）": (base.空头毛利 / n0).sum() - (T.空头毛利 / T.nav.shift().fillna(1e4)).sum(),
              "日内仓过夜的天数": int((T.收盘残留日内倍 > 0).sum()), "借券费＋预约费（占净值合计）": ((T.借券费 + T.预约费) / T.nav.shift().fillna(1e4)).sum(), "标签": "压力假设" if k[1] == "h" or k[1] == "g" else "模型"}
         rows.append(d)
         D[f"{v}|{k}"] = T.r

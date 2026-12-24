@@ -5,7 +5,7 @@ import json
 import numba as nb
 
 from base import *  # noqa
-from base import BP, E, K, M, VS, days, line, play, px, quotes, save
+from base import BP, E, K, M, VS, days, gap, line, play, px, quotes, save
 
 n = len(days)
 LOT = lambda d: np.where(pd.to_datetime(d) >= "2025-11-03", 1, 100)  # 2025-11-03 起报价量按股，以前按手
@@ -140,10 +140,10 @@ def runs(D):
         S = C | {"限量：每单不超过那分钟的 5%": A | dict(part=.05), "限量：不超过 1%": A | dict(part=.01), "限量：只吃显示的那一档": A | dict(depth=X["到达后第一个"][2:]), "延迟：所有时段都晚 1 分钟": A | dict(delay=1), "延迟：只有 15:59 晚 1 分钟（当天没平掉，过夜）": A | dict(dend=1),
                  "撤单回报慢 10 分钟、限量 1%，第二天开盘前对完账": A | dict(cxl=10, part=.01), "同上，第二天 30 分钟后才对完账": A | dict(cxl=10, recon=30, part=.01)}
         for k, o in S.items():
-            T, _, L = play(v, log=True, **o)
+            T, _, L, mv = play(v, log=True, keep=True, **o)
             R[v, k] = T
             x = L[(L.腿 == 0) & (L.状态 != 3)]
-            rows.append({"版本": v, "情形": k, **line(T), "滑点一年占净值": (T.滑点 / n0(T)).mean() * 252, "规费一年占净值": (T.规费 / n0(T)).mean() * 252, "日内单数": len(x), "只成交一部分的单": int((L.状态 == 1).sum()), "收盘作废的单": int((L.状态 == 3).sum()), "日内仓过夜的天数": int((T.收盘残留日内倍 > 0).sum()), "终态不明的天数": int((T.终态不明 > 0).sum()), "标签": "模型"})
+            rows.append({"版本": v, "情形": k, **line(T), **gap(v, T, mv), "滑点一年占净值": (T.滑点 / n0(T)).mean() * 252, "规费一年占净值": (T.规费 / n0(T)).mean() * 252, "日内单数": len(x), "只成交一部分的单": int((L.状态 == 1).sum()), "收盘作废的单": int((L.状态 == 3).sum()), "日内仓过夜的天数": int((T.收盘残留日内倍 > 0).sum()), "终态不明的天数": int((T.终态不明 > 0).sum()), "标签": "模型"})
     pd.DataFrame({f"{a}|{b}": T.r for (a, b), T in R.items()}).to_parquet(OUT / "s4_daily.parquet")
     save(pd.DataFrame(extra), "s4_逐笔缺口")
     return save(pd.DataFrame(rows), "s4_撮合场景"), R
