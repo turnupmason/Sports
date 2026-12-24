@@ -1,7 +1,7 @@
-"""【第二版，在 exec_review/forward 里离线测过，还没有启用】五本影子账的当场记录：和机器人同一时刻各自看行情、当场写判断和报价。只读行情，不下单，不碰 daybot.py。
-B＝现在跑的规则，C＝A2（目标和现仓差不到满仓四成就不动），D＝A2 但日内直接买卖 QQQ，E＝七成本金跑 A2、其余放短债（自己一套账，不是拿 A2 的收益乘 0.7），F＝QQQ 两份加 SGOV 一份、每月调一次。
+"""【第二版，在 exec_review/forward 里离线测过，还没有启用】六本影子账的当场记录：和机器人同一时刻各自看行情、当场写判断和报价。只读行情，不下单，不碰 daybot.py。
+B＝现在跑的规则，C＝A2（目标和现仓差不到满仓四成就不动），D＝A2 但日内直接买卖 QQQ，E＝七成本金跑 A2、其余放短债（自己一套账，不是拿 A2 的收益乘 0.7），F＝QQQ 两份加 SGOV 一份、每月调一次，G＝A2 但每月最后 5 个交易日闲钱从短债换成 IEF、波段等到 15:59 和日内一起调。
 比第一版多记：可借状态、购买力、保证金占用、报价年龄、配置指纹、每张影子单的终态、上一行的指纹（改过旧行能查出来）；故障分类另存 日期.events.jsonl。
-当时查不到“容易借”就不许新开空，平仓照常。五本都从 START 那天的 10,000 美元起，成交价都用“单子到达时挂着的买一卖一”（只有 IEX 交易所的，比全市场略宽），所以能同日同口径比。
+当时查不到“容易借”就不许新开空，平仓照常。六本都从 START 那天的 10,000 美元起，成交价都用“单子到达时挂着的买一卖一”（只有 IEX 交易所的，比全市场略宽），所以能同日同口径比。
 账就是存档：每行都带成交后的现金和持股，断了重开从最后一行接着来；错过的时刻不补，那天算故障日。
 python3 recorder.py        跟到收盘
 python3 recorder.py sum    按存档归类每一天，写 days.csv、nav.csv、reconcile_B.csv、accept.json"""
@@ -20,9 +20,9 @@ sys.path[:0] = [str(ROOT), str(ROOT / "phase3_review")]
 import daybot as bot  # noqa  只借它的看盘和判断函数
 import forward_status as S  # noqa
 
-START, MONEY, BOOKS, SYM = "2026-12-28", 10_000.0, HERE / "records", ("QQQ", "TQQQ", "QQQM", "SGOV")
+START, MONEY, BOOKS, SYM = "2026-12-28", 10_000.0, HERE / "records", ("QQQ", "TQQQ", "QQQM", "SGOV", "IEF")
 CAP, SWING = 1.9, 1.5
-RULES = {"B": ("TQQQ", 3, 2, 0.0, 1.0), "C": ("TQQQ", 3, 2, 0.4, 1.0), "D": ("QQQ", 1, 1, 0.4, 1.0), "E": ("TQQQ", 3, 2, 0.4, 0.7), "F": None}  # 日内买什么、几倍、一块钱占几块额度、差多少不动、本金用几成
+RULES = {"B": ("TQQQ", 3, 2, 0.0, 1.0), "C": ("TQQQ", 3, 2, 0.4, 1.0), "D": ("QQQ", 1, 1, 0.4, 1.0), "E": ("TQQQ", 3, 2, 0.4, 0.7), "F": None, "G": ("TQQQ", 3, 2, 0.4, 1.0)}  # 日内买什么、几倍、一块钱占几块额度、差多少不动、本金用几成
 PARTS = {"QQQ": 2 / 3, "SGOV": 1 / 3}
 
 
@@ -53,7 +53,7 @@ class Book:
         """今天日内满仓几股，一天只定一次。first：日内那只基金今天的开盘价。"""
         s, times, marg, _, f = RULES[self.name]
         v = self.nav(px)
-        E, a, b = f * v, self.have["QQQM"] * px["QQQM"], max(self.have["SGOV"] * px["SGOV"] - CAP * (1 - f) * v, 0)  # 没用的本金先装短债，装不下的才占额度
+        E, a, b = f * v, self.have["QQQM"] * px["QQQM"], max(self.have["SGOV"] * px["SGOV"] + self.have["IEF"] * px["IEF"] - CAP * (1 - f) * v, 0)  # 没用的本金先装短债，装不下的才占额度
         self.full = min(min(E * size, max(CAP * E - a, 0)) / times, max(CAP * E - a - b, 0) / marg) / first
 
     def intraday(self, way, can_short=True):
@@ -65,24 +65,26 @@ class Book:
             return min(self.have[s], 0) - self.have[s]
         return 0 if thr and want and abs(gap) < thr * self.full - 1e-9 else gap
 
-    def rebalance(self, share, nxt, px, ask):
-        """波段和短债，先卖后买，留够明天日内的额度。"""
+    def rebalance(self, share, nxt, px, ask, bond=False):
+        """波段和短债，先卖后买，留够明天日内的额度。bond：今晚闲钱放 IEF，不放 SGOV。"""
+        park, out = ("IEF", "SGOV") if bond else ("SGOV", "IEF")
         s, times, marg, _, f = RULES[self.name]
         v = self.nav(px)
         E = f * v
-        a, b, now = px["QQQM"], px["SGOV"], dict(self.have)
+        a, b, now = px["QQQM"], px[park], dict(self.have)
         want = {"QQQM": int(E * min(share, CAP) / a)}
         if abs(want["QQQM"] - now["QQQM"]) * a <= 0.1 * E:
             want["QQQM"] = now["QQQM"]
         sh = want["QQQM"] * a / v
-        want["SGOV"] = int(v * max(min(0.98 - sh, CAP - sh - f * marg * min(nxt, max(CAP - want["QQQM"] * a / E, 0)) / times), 0) / b)
-        if want["SGOV"] and abs(want["SGOV"] - now["SGOV"]) * b <= 0.05 * v:
-            want["SGOV"] = now["SGOV"]
+        want[park] = int(v * max(min(0.98 - sh, CAP - sh - f * marg * min(nxt, max(CAP - want["QQQM"] * a / E, 0)) / times), 0) / b)
+        if want[park] and abs(want[park] - now[park]) * b <= 0.05 * v:
+            want[park] = now[park]
+        want[out], old = 0, now[out] * px[out]  # 换品种那天，旧的按还占着额度算，和回测一致
         done = []
         for x in sorted(want, key=lambda x: want[x] - now[x]):
             gap = want[x] - now[x]
             if gap > 0:
-                other = max(self.have["SGOV"] * b - CAP * (1 - f) * v, 0) if x == "QQQM" else self.have["QQQM"] * a
+                other = max((old or self.have[park] * b) - CAP * (1 - f) * v, 0) if x == "QQQM" else self.have["QQQM"] * a
                 room = max(CAP * (E if x == "QQQM" else v) - abs(self.have[s]) * px[s] * marg - other, 0)
                 gap = min(gap, max(int(room / px[x]) - now[x], 0))
             done += self.fill(x, gap, ask)
@@ -111,7 +113,7 @@ def event(day, kind, text):
 
 
 def broker_says():
-    """只读问券商：四只基金能不能借、保证金要求，账户购买力。问不到就写没拿到，不影响记账。"""
+    """只读问券商：五只基金能不能借、保证金要求，账户购买力。问不到就写没拿到，不影响记账。"""
     try:
         a = {s: bot.call("GET", f"{bot.BROKER}/assets/{s}") for s in SYM}
         c = bot.call("GET", f"{bot.BROKER}/account")
@@ -126,7 +128,7 @@ def lendable(said, s):
 
 
 def look():
-    """四只基金此刻的最近成交价、买一卖一、今天开盘价。"""
+    """五只基金此刻的最近成交价、买一卖一、今天开盘价。"""
     x = bot.call("GET", f"{bot.DATA.removesuffix('bars')}snapshots?{urlencode({'symbols': ','.join(SYM), 'feed': 'iex'})}")
     q = {s: x[s]["latestQuote"] for s in SYM}
     quote = {s: {"买一": v["bp"], "卖一": v["ap"], "时刻": v["t"]} if 0 < v["bp"] <= v["ap"] < v["bp"] * 1.004 else None for s, v in q.items()}
@@ -140,6 +142,11 @@ def pays(day):
     if any(v for k, v in x.items() if k != "cash_dividends"):
         raise SystemExit(f"今天有拆股，影子账要先人工处理：{x}")
     return {d["symbol"]: d["rate"] for d in {(d["symbol"], d["rate"]): d for d in x.get("cash_dividends", [])}.values()}
+
+
+def bond_night(day, trading):
+    """今天收盘后本月还剩 1 到 5 个交易日，闲钱就放 IEF。trading：交易日（含半日市），要包括本月余下的。"""
+    return 1 <= sum(d > day and d[:7] == day[:7] for d in trading) <= 5
 
 
 def files():
@@ -158,7 +165,7 @@ def chain(path):
 
 
 def restore(today):
-    """从存档接着来。返回四本账、上一次记账是哪天、今天已经记过的时刻、每本今天的满仓股数。"""
+    """从存档接着来。返回各本账、上一次记账是哪天、今天已经记过的时刻、每本今天的满仓股数。"""
     books, last, full = {v: Book(v) for v in RULES}, None, {}
     for f in files():
         for r in S.read(f):
@@ -207,7 +214,7 @@ def main():
     except BlockingIOError:
         event(day, "重复启动", "已经有一个在记，这个退出")
         sys.exit("已经有一个在记")
-    cal = {d["date"]: d["close"] for d in bot.call("GET", f"{bot.BROKER}/calendar?start={now.date() - timedelta(days=40)}&end={now.date()}")}
+    cal = {d["date"]: d["close"] for d in bot.call("GET", f"{bot.BROKER}/calendar?start={now.date() - timedelta(days=40)}&end={now.date() + timedelta(days=31)}")}
     if cal.get(day) != "16:00":
         if cal.get(day):
             event(day, "半日市", f"{cal[day]} 收市，规则本来就不做")
@@ -224,7 +231,7 @@ def main():
         for b in books.values():
             b.night(gone, paid)
     print(f"{now:%m-%d %H:%M} 开始记，仓位 {size:.2f} 倍，规则版本 {version}", flush=True)
-    share = nxt = None
+    share, nxt, bond = None, None, bond_night(day, cal)
     for m in sorted([*range(29, 385, 5), 380, 388]):
         at = open_ + timedelta(minutes=m + 1, seconds=3)
         slot = f"{at:%H:%M}"
@@ -268,11 +275,11 @@ def main():
                             done = b.monthly(px, ask)
                     elif m == 380:
                         extra |= {"波段倍": share, "明天仓位倍": nxt}
-                        done = b.rebalance(share, nxt, px, ask)
+                        done = [] if v == "G" else b.rebalance(share, nxt, px, ask)
                     elif m == 388:
                         done = b.fill(RULES[v][0], -b.have[RULES[v][0]], ask)
                         if share is not None:
-                            done += b.rebalance(share, nxt, px, ask)
+                            done += b.rebalance(share, nxt, px, ask, v == "G" and bond)
                     else:
                         if b.full is None:
                             b.size(px, first[RULES[v][0]][0], size)

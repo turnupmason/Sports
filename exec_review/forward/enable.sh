@@ -9,4 +9,4 @@ ls "$L"/records/20*.jsonl >/dev/null 2>&1 && { echo "已经有第一版的正式
 mkdir -p "$L/v1" && cp -p "$L/recorder.py" "$L/v1/recorder.py"
 cp exec_review/forward/recorder.py "$L/recorder.py"
 python3 -c "import ast,sys; ast.parse(open(sys.argv[1]).read())" "$L/recorder.py"
-echo "启用了第二版：五本影子账，从 $(grep -o 'START, MONEY.*= "[0-9-]*"' "$L/recorder.py" | grep -o '20[0-9-]*') 起记"
+echo "启用了第二版：六本影子账，从 $(grep -o 'START, MONEY.*= "[0-9-]*"' "$L/recorder.py" | grep -o '20[0-9-]*') 起记"

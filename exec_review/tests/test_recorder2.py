@@ -24,6 +24,11 @@ spec = importlib.util.spec_from_file_location("old_tests", ROOT / "forward_live/
 O = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(O)
 assert O.R is R
+sys.path.insert(0, str(ROOT / "strategy_research_phase5/scripts"))
+import acct  # noqa
+O.A5 = acct
+o_, c_, _, cl_, dv_, _ = (x[0] for x in E.block(("IEF",)))
+O.DESK.D["IEF"] = {"o": o_, "c": c_, "close": cl_, "div": dv_}
 SAID = {s: {"id": s, "shortable": True, "easy_to_borrow": True, "borrow_status": "easy_to_borrow", "tradable": True, "margin_requirement_long": "75" if s == "TQQQ" else "30", "margin_requirement_short": "100" if s == "TQQQ" else "30"} for s in R.SYM}
 
 
@@ -53,12 +58,41 @@ def test_E_same_as_engine():
     assert sum(round(a[i, m, s] * .7) != q for i, m, s, q in got if (i, m, s) in a) > 100
 
 
+def test_G_same_as_engine():
+    """A2＋月末国债＋15:59 一起调：和第五阶段的账户引擎逐单相同；哪几晚放国债也和引擎一致。"""
+    A, D, s = O.A5, O.DESK.D, O.DESK.s
+    T, L = A.run(bond="IEF", late=True, bp={x: (O.BP,) * 3 for x in A.NAMES}, start=O.A, end=O.Z, log=True)
+    want = sorted((A.days.get_loc(d), int(m), x, int(q)) for d, m, x, q in zip(L.日期, L.分钟, L.代码, L.股数))
+    txt, b, got, navs = [str(d.date()) for d in A.days], R.Book("G"), [], []
+    bond = [R.bond_night(d, txt[max(i - 30, 0):i + 31]) for i, d in enumerate(txt)]
+    bond[-6:] = [False] * 6  # 样本停在 12-22，这个月没走完，数不出还剩几天
+    assert bond == A.window().tolist() and sum(bond) > 500
+    for n, i in enumerate(np.flatnonzero((A.days >= O.A) & (A.days <= O.Z))):
+        if n:
+            b.night(int(O.DESK.gap[i]), {x: D[x]["div"][i] for x in ("QQQM", "SGOV", "IEF")})
+        for m in sorted([*O.ev.DEC, 388]) if s.full[i] else ():
+            px = {x: D[x]["c"][i, m] for x in R.SYM}
+            ask = lambda x, side: D[x]["o"][i, m + 1] * (1 + side * O.BP * 1e-4)
+            if m == 388:
+                done = b.fill("TQQQ", -b.have["TQQQ"], ask) + b.rebalance(s.w[i] * R.SWING, s.nxt[i], px, ask, bond[i])
+            else:
+                if b.full is None:
+                    b.size(px, D["TQQQ"]["o"][i, 0], s.size[i])
+                if O.DESK.stale[i, m]:
+                    continue
+                done = b.fill("TQQQ", b.intraday(O.DESK.way[i, (m - 29) // 5]), ask)
+            got += [(i, m + 1, x, q) for x, q, _ in done]
+        navs.append(b.nav({x: D[x]["close"][i] for x in R.SYM}))
+    assert len([x for x in got if x[2] == "IEF"]) > 50 and sorted(got) == want
+    assert np.abs(np.array(navs) / T.nav.to_numpy() - 1).max() < 1e-5
+
+
 def test_day_crash_restart(tmp_path, monkeypatch):
-    """整天跑、中途断电、重启接着记：五本账 74 个时刻都在，没单子的时刻也有一行；指纹一环扣一环；改一个字就查得出来。"""
+    """整天跑、中途断电、重启接着记：六本账 74 个时刻都在，没单子的时刻也有一行；指纹一环扣一环；改一个字就查得出来。"""
     O.fake_day(monkeypatch, tmp_path, "2026-12-15", "09:24")
     O.fake_day(monkeypatch, tmp_path, "2026-12-16", "09:24", crash="13:07")
     rows = O.fake_day(monkeypatch, tmp_path, "2026-12-16", "13:08")
-    assert len(rows) == 5 * 74 and all(len([r for r in rows if r["版本"] == v]) == 74 for v in R.RULES)
+    assert len(rows) == 6 * 74 and all(len([r for r in rows if r["版本"] == v]) == 74 for v in R.RULES)
     f = tmp_path / "2026-12-16.jsonl"
     R.chain(f)
     j = R.S.judge("2026-12-16", rows, [], "空", "空", versions=tuple(R.RULES), money=dict.fromkeys(R.RULES, 1e4))
@@ -121,7 +155,7 @@ def test_network_down_is_logged(tmp_path, monkeypatch):
     monkeypatch.setattr(R.bot, "target", target)
     rows = O.fake_day(monkeypatch, tmp_path, "2026-12-15", "09:24")
     ev = R.S.read(tmp_path / "2026-12-15.events.jsonl")
-    assert [e["类"] for e in ev] == ["断线"] * 4 and len(rows) == 5 * 70 and rows[-1]["目标时刻"] == "15:59"
+    assert [e["类"] for e in ev] == ["断线"] * 4 and len(rows) == 6 * 70 and rows[-1]["目标时刻"] == "15:59"
 
 
 def test_b_shadow_against_paper():
