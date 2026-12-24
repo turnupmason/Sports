@@ -2,3 +2,4 @@ __pycache__/
 cache/
 strategy_research_phase3/Phase3_All_Results.zip
 .pytest_cache/
+forward_live/records/.lock
