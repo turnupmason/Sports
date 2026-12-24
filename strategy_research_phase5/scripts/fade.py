@@ -6,6 +6,7 @@ import sys
 
 from acct import *
 from keep2 import legs, split
+from options import series
 
 F = RES / "褪色_线.json"
 N, YEARS, BLOCK, SEED = 4000, 3, 21, 20261225
@@ -53,8 +54,15 @@ def main():
     json.dump(line | meta, open(F, "w"), ensure_ascii=False, indent=1)
 
 
+def bounce():
+    """纳指还会不会跌多了弹回来：过去三年隔日涨跌的相关。大于 0 时两条超跌历史上几乎不多赚（十甲）。"""
+    r = series("NASDAQ100").pct_change(); c = r.rolling(756).corr(r.shift()); k = c.index[-1]
+    print(f"褪色警报·超跌：纳指过去三年隔日相关 {c.iloc[-1]:.2f}（到 {k.date()}），{'！！转正了，两条超跌的预期按 0 算' if c.iloc[-1] > 0 else '小于 0，没响'}")
+
+
 def now():
     """前向：模拟盘每天的日内毛利÷前一天净值，从 0 重新累计。"""
+    bounce()
     d = pd.read_csv(ROOT / "strategy_research_phase2/Forward_Testing/records/daily_A.csv", encoding="utf-8-sig", parse_dates=["日期"]).set_index("日期")["2026-12-28":]
     p = json.load(open(F))["日内"]
     if d.empty:

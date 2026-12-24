@@ -150,7 +150,7 @@ def test_bot_places_the_same_orders_as_G(monkeypatch):
     """机器人整份代码在假券商上连跑两个多月（跨两个月末、一个半日市），每一单的时刻、代码、股数、最后的钱都和影子账 G 相同。"""
     bot, D, s, a, z = R.bot, DESK.D, DESK.s, "2026-09-24", "2026-12-01"
     raw = ev.pickle.loads((ev.V1.CKPT / "market_QQQ.pkl").read_bytes())
-    days, clock, have, sent, bill = [str(d.date()) for d in DESK.days], [None], dict.fromkeys(bot.OURS, 0), [], []
+    days, clock, have, sent, bill, rest = [str(d.date()) for d in DESK.days], [None], dict.fromkeys(bot.OURS, 0), [], [], {}
     cal = [{"date": d, "close": "16:00" if f else "13:00"} for d, f in zip(days, s.full)]
     at = lambda: (days.index(str(clock[0].date())), clock[0].hour * 60 + clock[0].minute - 570)
 
@@ -163,11 +163,22 @@ def test_bot_places_the_same_orders_as_G(monkeypatch):
         i, m = at()
         if method == "POST":
             x, q = body["symbol"], int(body["qty"]) * (1 if body["side"] == "buy" else -1)
+            assert x not in rest, "有挂单时券商不许再下"
+            if body["time_in_force"] == "cls":  # 新版机器人的保险单：挂着等收盘竞价，正常日子 15:45 就撤
+                assert q == -have[x] and m < 380
+                rest[x] = {"id": x, "client_order_id": "ea-x", "qty": body["qty"], "side": body["side"], "time_in_force": "cls"}
+                return None
             t = clock[0].astimezone(bot.timezone.utc).isoformat()
             have[x] += q
             sent.append((i, m, x, q))
             bill.append(body | {"filled_qty": body["qty"], "filled_avg_price": float(D[x]["o"][i, m]) * (1 + np.sign(q) * BP * 1e-4), "filled_at": t, "submitted_at": t})
             return None
+        if method == "DELETE":
+            return rest.pop(url.split("/")[-1])
+        if "status=open" in url:
+            return [o for x, o in rest.items() if x in url.split("symbols=")[1].split(",")]
+        if "/assets/" in url:
+            return {"shortable": True, "easy_to_borrow": True}
         if "/calendar" in url:
             return cal[i - 28:i + 24]
         if url.endswith("/account"):
@@ -199,4 +210,4 @@ def test_bot_places_the_same_orders_as_G(monkeypatch):
     want, navs = replay("G", a, z)
     assert sent == [(int(i), int(m), x, q) for i, m, x, q in want] and len(sent) > 100 and {x for *_, x, _ in sent} == {"TQQQ", "QQQM", "SGOV", "IEF"}
     cash, mine = bot.ledger()
-    assert mine == have and abs(cash + sum(q * D[x]["close"][days.index(z)] for x, q in have.items()) - navs[-1]) < 1
+    assert mine == have and abs(cash + sum(q * D[x]["close"][days.index(z)] for x, q in have.items() if q) - navs[-1]) < 1
