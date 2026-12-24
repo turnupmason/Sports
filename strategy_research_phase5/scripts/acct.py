@@ -168,8 +168,8 @@ def window(sym_days=days, last=5):
 NAMES = ("TQQQ", "SQQQ", "QQQM", "SGOV", "IEF", "TLT", "QQQ")
 
 
-def run(f=1.0, thr=.4, inv=False, bond=None, roth=False, s=1.0, topup=False, loan=None, late=False, tilt=None, bp=None, start=FULL, end=END, money=MONEY, log=False):
-    """inv：做空改买 SQQQ（True 天天，或每天一个真假）。bond：None 或 "IEF"、"TLT"。roth：不借钱、不做空、波段用 TQQQ。s：日内风险、波段、总上限一起放大几倍，保证金额度不跟着放。topup：月末国债借钱补到 1 倍。tilt：每天日内仓乘几，上限照旧 2 倍。"""
+def run(f=1.0, thr=.4, inv=False, bond=None, roth=False, s=1.0, topup=False, loan=None, late=False, tilt=None, bp=None, start=FULL, end=END, money=MONEY, log=False, day=None):
+    """day：白天合计最多几倍，None 就是 1.9×s，波段和过夜不受它管。inv：做空改买 SQQQ（True 天天，或每天一个真假）。bond：None 或 "IEF"、"TLT"。roth：不借钱、不做空、波段用 TQQQ。s：日内风险、波段、总上限一起放大几倍，保证金额度不跟着放。topup：月末国债借钱补到 1 倍。tilt：每天日内仓乘几，上限照旧 2 倍。"""
     k = np.asarray((days >= start) & (days <= end))
     j = {s: a for a, s in enumerate(NAMES)}
     g = M.signals("QQQ")
@@ -183,7 +183,7 @@ def run(f=1.0, thr=.4, inv=False, bond=None, roth=False, s=1.0, topup=False, loa
     cc = M.CFG["costs"]
     ix = np.array([j["TQQQ"], j["SQQQ"], j["TQQQ" if roth else "QQQM"], j["SGOV"], j[bond or "IEF"]])
     o, lg = walk(money, ~half[k], iv, bd, W, M.DEC, np.minimum(g["size"] * (1 if tilt is None else tilt), 2.0)[k] * s, g["nxt"][k] * s, sw, float(f), O, C, V, CL, DV, RT, gap, ix, E.costs(bp or BP, NAMES), float(cc["sell_fee"]), float(loan or cc["loan_rate"]),
-                 float(thr), 1.5 * s, 1.9 * s, 1.0 if roth else 1.9, 1.0 if roth else 2.0, 3.0 if roth else 1.0, .1, bool(roth), 400_000 if log else 1, bool(topup), bool(late))
+                 float(thr), 1.5 * s, day or 1.9 * s, 1.0 if roth else 1.9, 1.0 if roth else 2.0, 3.0 if roth else 1.0, .1, bool(roth), 400_000 if log else 1, bool(topup), bool(late))
     T = pd.DataFrame(o, days[k], OUT)
     T["r"] = T.nav / T.nav.shift().fillna(money) - 1
     T.attrs["money"] = money
