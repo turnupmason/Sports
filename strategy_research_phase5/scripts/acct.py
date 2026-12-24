@@ -168,14 +168,16 @@ def window(sym_days=days, last=5):
 NAMES = ("TQQQ", "SQQQ", "QQQM", "SGOV", "IEF", "TLT", "QQQ")
 
 
-def run(f=1.0, thr=.4, inv=False, bond=None, roth=False, s=1.0, topup=False, loan=None, late=False, tilt=None, bp=None, start=FULL, end=END, money=MONEY, log=False, day=None):
-    """day：白天合计最多几倍，None 就是 1.9×s，波段和过夜不受它管。inv：做空改买 SQQQ（True 天天，或每天一个真假）。bond：None 或 "IEF"、"TLT"。roth：不借钱、不做空、波段用 TQQQ。s：日内风险、波段、总上限一起放大几倍，保证金额度不跟着放。topup：月末国债借钱补到 1 倍。tilt：每天日内仓乘几，上限照旧 2 倍。"""
+def run(f=1.0, thr=.4, inv=False, bond=None, roth=False, s=1.0, topup=False, loan=None, late=False, tilt=None, bp=None, start=FULL, end=END, money=MONEY, log=False, day=None, share=None):
+    """day：白天合计最多几倍，None 就是 1.9×s，波段和过夜不受它管。share：波段直接指定每天几倍（一个数或每天一个），不看四条规则。inv：做空改买 SQQQ（True 天天，或每天一个真假）。bond：None 或 "IEF"、"TLT"。roth：不借钱、不做空、波段用 TQQQ。s：日内风险、波段、总上限一起放大几倍，保证金额度不跟着放。topup：月末国债借钱补到 1 倍。tilt：每天日内仓乘几，上限照旧 2 倍。"""
     k = np.asarray((days >= start) & (days <= end))
     j = {s: a for a, s in enumerate(NAMES)}
     g = M.signals("QQQ")
     W = M.way(g["base"])[k]
     W[g["stale"][k][:, np.arange(len(M.DEC))]] = np.nan
     sw = np.where(g["stale380"], np.nan, g["rules"].mean(1))[k]
+    if share is not None:
+        sw = np.broadcast_to(np.asarray(share, float), len(days))[k] / (1.5 * s)
     O, C, V, CL, DV, RT = (x[:, k] for x in E.block(NAMES))
     gap = np.r_[0, np.diff(days[k].values).astype("timedelta64[D]").astype(float)]
     iv = np.broadcast_to(inv or roth, len(days))[k].astype(np.bool_)
