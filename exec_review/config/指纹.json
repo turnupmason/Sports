@@ -1,0 +1,18 @@
+{
+ "exec_review/config/登记.json": "db5fadd13b738841eb56d75db2ed941a48d9af00539263c602475e85bb645d27",
+ "exec_review/下一轮复核指令.md": "ea97081422fcf542f97cd108d789833c13b10204dc6c6f98919a931bbfeb3e27",
+ "phase3_review/engine_fix.py": "6eac4aadd998e8417f66fbee2171e553de2e3d1068169a3afff8a1384ce109bd",
+ "phase3_review/results/main_daily.csv": "65983863c6c23e5285cbddaa71272e69a523d49828cec683a319f655873210be",
+ "phase3_review/results/main_orders.parquet": "180c85323585edd59d507fd682cde90ffa25e6a9fac4cfc0941b9885f59af206",
+ "strategy_research_phase3/configs/cost_model.json": "b76f6d3e44662b02f173a499f4a446deb72d3d691728026e0f8d3ff8e0250d51",
+ "cache/long/DGS3MO.csv": "03b1be33bf153515f3048df05231d1289b9c4a1d91c7d19791850d3bcec9f0ac",
+ "cache/long/NASDAQ100.csv": "099511246a8b2d09efd1b1fd454795d87405fd7270964378244d441a68be2785",
+ "strategy_research_phase3/checkpoints/px_QQQ.npz": "801ddcb8e156ce10ea86ff2ea17dc15939f380862ac638cfe5a243fbaff766ca",
+ "strategy_research_phase3/checkpoints/px_QQQM.npz": "f321959f7557dae97983a053494c562d0ad6b496d3c8a848d39fdd35a4ed8acf",
+ "strategy_research_phase3/checkpoints/px_SQQQ.npz": "ec1899b2c574085cf26a1828721e578486bfdea68ccda0c51358c7f955877c55",
+ "strategy_research_phase3/checkpoints/px_TQQQ.npz": "df048976c0d1e6bbfa17be58eaa280cb96425188cb2c22c856384f4ff164f5b4",
+ "strategy_research_phase3/checkpoints/sig_QQQ.pkl": "2859e1f4e6e502c4bcd9f65084a70ce89a8482fba94fb3d5ddae9b95873d27d7",
+ "strategy_research_phase3/checkpoints/px_SGOV.npz": "4480eb8d53d13876cf8b360aa847f53e63d4846b1f88b394fb618d9752edbd4e",
+ "strategy_research_phase3/checkpoints/px_SPY.npz": "6f9187ae47e9ff92ae431b47079d079df0c6896db45e9b434175f3f08b38ff07",
+ "strategy_research_phase3/checkpoints/px_IEF.npz": "a7b3ac9ddbaf115471b15e4f125d48285cf8534006dcf09ef36a81b1d684a80c"
+}
