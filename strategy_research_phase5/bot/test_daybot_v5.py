@@ -107,10 +107,10 @@ def shorted(w):
 
 
 def test_same_as_v4_when_borrow_is_fine(tmp_path):
-    """能借到券、没出故障时，和现在的 v4 下的单一模一样。"""
+    """能借到券、没出故障时，和 v4 下的单一模一样。"""
     a = load(tmp_path)
     wa = day_of(a, World(a, drift=-.0004))
-    s4 = importlib.util.spec_from_file_location("daybot_v4", ROOT / "daybot.py"); b = importlib.util.module_from_spec(s4); s4.loader.exec_module(b)
+    s4 = importlib.util.spec_from_file_location("daybot_v4", ROOT / "strategy_validation/frozen_strategy/daybot_v4.py"); b = importlib.util.module_from_spec(s4); s4.loader.exec_module(b)
     wb = day_of(b, World(b, drift=-.0004, qty={"SQQQ": 0}))
     assert wa.log == wb.log and shorted(wa) < 0 and len(wa.log) > 4
 

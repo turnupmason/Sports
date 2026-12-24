@@ -1,60 +1,61 @@
 ﻿文件,测试,查什么,结果,秒
-test_engine_x.py,test_same_as_before[B+],,过,1.344
-test_engine_x.py,test_ledger[B+],净值恒等式：多、空、波段、短债、利息、成本加起来等于净值变化；各种场景都成立；日内仓位正常都收平。,过,0.736
-test_engine_x.py,test_no_short[B+],不许开空：一股空仓都没有；不影响做多；最后都平。,过,0.052
-test_engine_x.py,test_ban_midday[B+],第 120 分钟起没券：之后空仓只减不增；15:59 照常买回。,过,0.054
-test_engine_x.py,test_delay_only_last[B+],只让 15:59 的单晚到：当天 15:59 以前的单和原版逐单相同，直到第一次过夜为止。,过,0.113
-test_engine_x.py,test_real_instruments[B+],真能买的那一列：成立前没有 QQQM、SGOV 的单；换基金只有一次，净值不跳。,过,0.161
-test_engine_x.py,test_causal[B+],改掉某天 11:00 以后的价格，当天 11:00 以前的单不变。,过,0.161
-test_engine_x.py,test_same_as_before[A2],,过,0.13
-test_engine_x.py,test_ledger[A2],净值恒等式：多、空、波段、短债、利息、成本加起来等于净值变化；各种场景都成立；日内仓位正常都收平。,过,0.41
-test_engine_x.py,test_no_short[A2],不许开空：一股空仓都没有；不影响做多；最后都平。,过,0.052
-test_engine_x.py,test_ban_midday[A2],第 120 分钟起没券：之后空仓只减不增；15:59 照常买回。,过,0.051
-test_engine_x.py,test_delay_only_last[A2],只让 15:59 的单晚到：当天 15:59 以前的单和原版逐单相同，直到第一次过夜为止。,过,0.11
-test_engine_x.py,test_real_instruments[A2],真能买的那一列：成立前没有 QQQM、SGOV 的单；换基金只有一次，净值不跳。,过,0.12
-test_engine_x.py,test_causal[A2],改掉某天 11:00 以后的价格，当天 11:00 以前的单不变。,过,0.15
-test_engine_x.py,test_same_as_before[\u4e03\u6210A2],,过,0.136
-test_engine_x.py,test_ledger[\u4e03\u6210A2],净值恒等式：多、空、波段、短债、利息、成本加起来等于净值变化；各种场景都成立；日内仓位正常都收平。,过,0.554
-test_engine_x.py,test_no_short[\u4e03\u6210A2],不许开空：一股空仓都没有；不影响做多；最后都平。,过,0.063
-test_engine_x.py,test_ban_midday[\u4e03\u6210A2],第 120 分钟起没券：之后空仓只减不增；15:59 照常买回。,过,0.064
-test_engine_x.py,test_delay_only_last[\u4e03\u6210A2],只让 15:59 的单晚到：当天 15:59 以前的单和原版逐单相同，直到第一次过夜为止。,过,0.136
-test_engine_x.py,test_real_instruments[\u4e03\u6210A2],真能买的那一列：成立前没有 QQQM、SGOV 的单；换基金只有一次，净值不跳。,过,0.166
-test_engine_x.py,test_causal[\u4e03\u6210A2],改掉某天 11:00 以后的价格，当天 11:00 以前的单不变。,过,0.255
-test_engine_x.py,test_same_as_before[A2\u7528QQQ],,过,0.218
-test_engine_x.py,test_ledger[A2\u7528QQQ],净值恒等式：多、空、波段、短债、利息、成本加起来等于净值变化；各种场景都成立；日内仓位正常都收平。,过,0.386
-test_engine_x.py,test_no_short[A2\u7528QQQ],不许开空：一股空仓都没有；不影响做多；最后都平。,过,0.066
+test_engine_x.py,test_same_as_before[B+],,过,0.766
+test_engine_x.py,test_ledger[B+],净值恒等式：多、空、波段、短债、利息、成本加起来等于净值变化；各种场景都成立；日内仓位正常都收平。,过,0.604
+test_engine_x.py,test_no_short[B+],不许开空：一股空仓都没有；不影响做多；最后都平。,过,0.071
+test_engine_x.py,test_ban_midday[B+],第 120 分钟起没券：之后空仓只减不增；15:59 照常买回。,过,0.07
+test_engine_x.py,test_delay_only_last[B+],只让 15:59 的单晚到：当天 15:59 以前的单和原版逐单相同，直到第一次过夜为止。,过,0.139
+test_engine_x.py,test_real_instruments[B+],真能买的那一列：成立前没有 QQQM、SGOV 的单；换基金只有一次，净值不跳。,过,0.203
+test_engine_x.py,test_causal[B+],改掉某天 11:00 以后的价格，当天 11:00 以前的单不变。,过,0.216
+test_engine_x.py,test_same_as_before[A2],,过,0.171
+test_engine_x.py,test_ledger[A2],净值恒等式：多、空、波段、短债、利息、成本加起来等于净值变化；各种场景都成立；日内仓位正常都收平。,过,0.538
+test_engine_x.py,test_no_short[A2],不许开空：一股空仓都没有；不影响做多；最后都平。,过,0.065
+test_engine_x.py,test_ban_midday[A2],第 120 分钟起没券：之后空仓只减不增；15:59 照常买回。,过,0.071
+test_engine_x.py,test_delay_only_last[A2],只让 15:59 的单晚到：当天 15:59 以前的单和原版逐单相同，直到第一次过夜为止。,过,0.13
+test_engine_x.py,test_real_instruments[A2],真能买的那一列：成立前没有 QQQM、SGOV 的单；换基金只有一次，净值不跳。,过,0.146
+test_engine_x.py,test_causal[A2],改掉某天 11:00 以后的价格，当天 11:00 以前的单不变。,过,0.198
+test_engine_x.py,test_same_as_before[\u4e03\u6210A2],,过,0.191
+test_engine_x.py,test_ledger[\u4e03\u6210A2],净值恒等式：多、空、波段、短债、利息、成本加起来等于净值变化；各种场景都成立；日内仓位正常都收平。,过,0.542
+test_engine_x.py,test_no_short[\u4e03\u6210A2],不许开空：一股空仓都没有；不影响做多；最后都平。,过,0.066
+test_engine_x.py,test_ban_midday[\u4e03\u6210A2],第 120 分钟起没券：之后空仓只减不增；15:59 照常买回。,过,0.066
+test_engine_x.py,test_delay_only_last[\u4e03\u6210A2],只让 15:59 的单晚到：当天 15:59 以前的单和原版逐单相同，直到第一次过夜为止。,过,0.134
+test_engine_x.py,test_real_instruments[\u4e03\u6210A2],真能买的那一列：成立前没有 QQQM、SGOV 的单；换基金只有一次，净值不跳。,过,0.154
+test_engine_x.py,test_causal[\u4e03\u6210A2],改掉某天 11:00 以后的价格，当天 11:00 以前的单不变。,过,0.206
+test_engine_x.py,test_same_as_before[A2\u7528QQQ],,过,0.307
+test_engine_x.py,test_ledger[A2\u7528QQQ],净值恒等式：多、空、波段、短债、利息、成本加起来等于净值变化；各种场景都成立；日内仓位正常都收平。,过,0.417
+test_engine_x.py,test_no_short[A2\u7528QQQ],不许开空：一股空仓都没有；不影响做多；最后都平。,过,0.062
 test_engine_x.py,test_ban_midday[A2\u7528QQQ],第 120 分钟起没券：之后空仓只减不增；15:59 照常买回。,过,0.066
-test_engine_x.py,test_delay_only_last[A2\u7528QQQ],只让 15:59 的单晚到：当天 15:59 以前的单和原版逐单相同，直到第一次过夜为止。,过,0.128
-test_engine_x.py,test_real_instruments[A2\u7528QQQ],真能买的那一列：成立前没有 QQQM、SGOV 的单；换基金只有一次，净值不跳。,过,0.146
-test_engine_x.py,test_causal[A2\u7528QQQ],改掉某天 11:00 以后的价格，当天 11:00 以前的单不变。,过,0.195
-test_engine_x.py,test_partial_then_ban,,过,0.16
-test_engine_x.py,test_buyin_and_reject,,过,0.175
+test_engine_x.py,test_delay_only_last[A2\u7528QQQ],只让 15:59 的单晚到：当天 15:59 以前的单和原版逐单相同，直到第一次过夜为止。,过,0.143
+test_engine_x.py,test_real_instruments[A2\u7528QQQ],真能买的那一列：成立前没有 QQQM、SGOV 的单；换基金只有一次，净值不跳。,过,0.153
+test_engine_x.py,test_causal[A2\u7528QQQ],改掉某天 11:00 以后的价格，当天 11:00 以前的单不变。,过,0.209
+test_engine_x.py,test_partial_then_ban,,过,0.171
+test_engine_x.py,test_buyin_and_reject,,过,0.191
 test_engine_x.py,test_unknown_cancel_blocks_next_day,收盘时撤单没有回报：第二天对账（第 60 分钟）以前一单都不下。,过,0.248
-test_engine_x.py,test_locate_and_costs,,过,0.397
-test_recorder2.py,test_BCD_same_as_engine[B-kw0],,过,0.679
-test_recorder2.py,test_BCD_same_as_engine[C-kw1],,过,0.218
-test_recorder2.py,test_BCD_same_as_engine[D-kw2],,过,0.214
-test_recorder2.py,test_restart,,过,0.009
-test_recorder2.py,test_F_monthly,,过,0.001
+test_engine_x.py,test_locate_and_costs,,过,0.379
+test_recorder2.py,test_BCD_same_as_engine[B-kw0],,过,0.549
+test_recorder2.py,test_BCD_same_as_engine[C-kw1],,过,0.167
+test_recorder2.py,test_BCD_same_as_engine[D-kw2],,过,0.161
+test_recorder2.py,test_restart,,过,0.007
+test_recorder2.py,test_F_monthly,,过,0.0
 test_recorder2.py,test_never_places_orders,,过,0.0
-test_recorder2.py,test_E_same_as_engine,七成 A2 自己一本账，和引擎的七成 A2 逐单相同；而且不等于 A2 的股数乘 0.7。,过,0.595
-test_recorder2.py,test_day_crash_restart,整天跑、中途断电、重启接着记：五本账 74 个时刻都在，没单子的时刻也有一行；指纹一环扣一环；改一个字就查得出来。,过,7.407
-test_recorder2.py,test_late_start_is_missing_not_backfilled,,过,1.527
-test_recorder2.py,test_no_borrow_no_new_short,,过,0.001
-test_recorder2.py,test_double_start_and_half_day,,过,0.054
-test_recorder2.py,test_network_down_is_logged,四个时刻断网：记成断线，那几个时刻就是缺，后面接着记。,过,3.202
-test_recorder2.py,test_b_shadow_against_paper,,过,0.002
-test_recorder2.py,test_enable_disable_rollback,在临时副本里启用、停用：第一版一个字节不差地回来；机器人和记录不动；已有正式记录时不许换。,过,0.049
-test_rest.py,test_seal_and_originals,,过,0.818
-test_rest.py,test_registration_committed_before_results,,过,0.021
-test_rest.py,test_cost_matrix_by_hand,,过,0.124
-test_rest.py,test_quotes_never_look_ahead,,过,0.061
+test_recorder2.py,test_E_same_as_engine,七成 A2 自己一本账，和引擎的七成 A2 逐单相同；而且不等于 A2 的股数乘 0.7。,过,0.46
+test_recorder2.py,test_G_same_as_engine,A2＋月末国债＋15:59 一起调：和第五阶段的账户引擎逐单相同；哪几晚放国债也和引擎一致。,过,3.512
+test_recorder2.py,test_day_crash_restart,整天跑、中途断电、重启接着记：六本账 74 个时刻都在，没单子的时刻也有一行；指纹一环扣一环；改一个字就查得出来。,过,9.883
+test_recorder2.py,test_late_start_is_missing_not_backfilled,,过,2.321
+test_recorder2.py,test_no_borrow_no_new_short,,过,0.0
+test_recorder2.py,test_double_start_and_half_day,,过,0.028
+test_recorder2.py,test_network_down_is_logged,四个时刻断网：记成断线，那几个时刻就是缺，后面接着记。,过,4.015
+test_recorder2.py,test_b_shadow_against_paper,,过,0.003
+test_recorder2.py,test_enable_disable_rollback,在临时副本里启用、停用：第一版一个字节不差地回来；机器人和记录不动；已有正式记录时不许换。,过,0.064
+test_rest.py,test_seal_and_originals,,过,0.677
+test_rest.py,test_registration_committed_before_results,,过,0.019
+test_rest.py,test_cost_matrix_by_hand,,过,0.218
+test_rest.py,test_quotes_never_look_ahead,,过,0.155
 test_rest.py,test_tick_fill,,过,0.007
-test_rest.py,test_ssr_dates,,过,0.705
+test_rest.py,test_ssr_dates,,过,0.615
 test_rest.py,test_random_bans,,过,0.002
 test_rest.py,test_high_vol_uses_past_only,,过,0.006
-test_rest.py,test_paired_blocks,,过,0.534
-test_rest.py,test_minute_drawdown[B+],每天四个数合成的盘中回撤＝把 107 万个分钟净值连起来直接算；也等于引擎自己记的。,过,0.351
-test_rest.py,test_minute_drawdown[A2],每天四个数合成的盘中回撤＝把 107 万个分钟净值连起来直接算；也等于引擎自己记的。,过,0.194
-test_rest.py,test_minute_drawdown[\u4e03\u6210A2],每天四个数合成的盘中回撤＝把 107 万个分钟净值连起来直接算；也等于引擎自己记的。,过,0.192
-test_rest.py,test_minute_drawdown[A2\u7528QQQ],每天四个数合成的盘中回撤＝把 107 万个分钟净值连起来直接算；也等于引擎自己记的。,过,0.335
+test_rest.py,test_paired_blocks,,过,0.422
+test_rest.py,test_minute_drawdown[B+],每天四个数合成的盘中回撤＝把 107 万个分钟净值连起来直接算；也等于引擎自己记的。,过,0.304
+test_rest.py,test_minute_drawdown[A2],每天四个数合成的盘中回撤＝把 107 万个分钟净值连起来直接算；也等于引擎自己记的。,过,0.161
+test_rest.py,test_minute_drawdown[\u4e03\u6210A2],每天四个数合成的盘中回撤＝把 107 万个分钟净值连起来直接算；也等于引擎自己记的。,过,0.151
+test_rest.py,test_minute_drawdown[A2\u7528QQQ],每天四个数合成的盘中回撤＝把 107 万个分钟净值连起来直接算；也等于引擎自己记的。,过,0.242
