@@ -14,5 +14,5 @@ python3 s3_short.py window
 par "s4_exec.py" "s5_risk.py minute" "export43.py" "s6_forward.py"
 par "s5_risk.py mc" "s5_risk.py tax"
 python3 tests_run.py
-python3 report.py
+python3 x_report.py
 python3 pack.py

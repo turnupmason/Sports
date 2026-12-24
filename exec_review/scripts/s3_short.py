@@ -47,7 +47,7 @@ def cases(v):
         b5[rng(5, y).choice(ix, min(5, len(ix)), replace=False)] = rng(6, y).integers(30, 380)
     r = rng(7).random((n, KN))
     return {"3a 照原规则": {}, "3b 完全不许新开空": dict(ban=np.zeros(n)), f"3d 跌满一成限空（{s}）": dict(ban=ssr(s)[0]), "3g 高波动没券": dict(ban=high_vol()),
-            "3h 反手只平不反": dict(noflip=True), "3h 部分成交后没券": dict(part=1e-4, ban=np.full(n, 60)), "3h 部分成交、但不缺券（对照）": dict(part=1e-4), "3h 开空有 10% 被拒": dict(rej=(r < .1) * 1), "3h 反手单有 10% 整张被拒": dict(rej=(r < .1) * 2), "3h 每年 5 天被强制买回": dict(buyin=b5),
+            "3h 反手只平不反": dict(noflip=True), "3h 每单最多那分钟量的万分之一，第 60 分钟起没券": dict(part=1e-4, ban=np.full(n, 60)), "3h 每单最多那分钟量的万分之一，不缺券（对照）": dict(part=1e-4), "3h 开空有 10% 被拒": dict(rej=(r < .1) * 1), "3h 开空有 10% 被拒，反手单连平多一起拒": dict(rej=(r < .1) * 2), "3h 每年 5 天被强制买回": dict(buyin=b5),
             "3h 每天预约费万分之 1": dict(locate=1e-4), "3h 15:59 全过夜、不收借券费": dict(dend=1), "3h 15:59 全过夜、借券年费 10%": dict(dend=1, borrow=.1)}
 
 

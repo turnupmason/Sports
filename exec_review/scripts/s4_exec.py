@@ -77,21 +77,22 @@ def coverage():
         L["键"] = L.代码 + "-" + L.日期.dt.strftime("%Y-%m-%d") + "-" + L.成交分钟.astype(int).astype(str)
         x = L.merge(q.drop(columns=["代码", "日期", "分钟"]), on="键", how="left")
         g, lot = np.sign(x.股数), LOT(x.日期)
-        x["旧样本里有"] = x.键.isin(old)
+        x["旧样本里有"], x["取过"] = x.键.isin(old), x.键.isin(q.键)
         for n_, c in COL.items():
             b, a = x[f"{c}_买一"], x[f"{c}_卖一"]
             x[f"半价差bp·{c}"] = (a - b) / (a + b) * 1e4
             x[f"成本bp·{c}"] = np.where(g > 0, a / x.价 - 1, 1 - b / x.价) * 1e4
             x[f"对手量·{c}"] = np.where(g > 0, x[f"{c}_卖量"], x[f"{c}_买量"]) * lot
         x["版本"] = v
-        det.append(x[["版本", "代码", "日期", "判断分钟", "成交分钟", "类", "边", "时段", "股数", "价", "金额", "占净值", "占那分钟成交量", "旧样本里有", "看得到_已过秒", "到达后_等了秒"] + [f"{k}·{c}" for c in COL.values() for k in ("半价差bp", "成本bp", "对手量")]] if "占那分钟成交量" in x else x.assign(占那分钟成交量=x.股数.abs() / x.那分钟成交量.clip(lower=1))[["版本", "代码", "日期", "判断分钟", "成交分钟", "类", "边", "时段", "股数", "价", "金额", "占净值", "占那分钟成交量", "旧样本里有", "看得到_已过秒", "到达后_等了秒"] + [f"{k}·{c}" for c in COL.values() for k in ("半价差bp", "成本bp", "对手量")]])
+        x["占那分钟成交量"] = x.股数.abs() / x.那分钟成交量.clip(lower=1)
+        det.append(x[["版本", "代码", "日期", "判断分钟", "成交分钟", "类", "边", "时段", "股数", "价", "金额", "占净值", "占那分钟成交量", "旧样本里有", "取过", "看得到_已过秒", "到达后_等了秒"] + [f"{k}·{c}" for c in COL.values() for k in ("半价差bp", "成本bp", "对手量")]])
     D = pd.concat(det)
     D.to_parquet(OUT / "s4_逐单报价.parquet")
 
     def one(v, by, k, y):
         w = lambda c, z=None: np.average(y[c].dropna(), weights=y.金额[y[c].notna()]) if y[c].notna().any() else np.nan
         ok = y["成本bp·到达后"].notna()
-        return {"版本": v, "分法": by, "组": k, "单数": len(y), "旧样本覆盖": y.旧样本里有.mean(), "现在覆盖": ok.mean(), "覆盖（按美元）": y.金额[ok].sum() / y.金额.sum(), "成本bp·看得到": w("成本bp·看得到"), "成本bp·到达后": w("成本bp·到达后"), "半价差bp·到达后": w("半价差bp·到达后"), "报价年龄中位秒": y.看得到_已过秒.median(), "报价年龄P95秒": y.看得到_已过秒.quantile(.95), "到达后等了中位秒": y.到达后_等了秒.median(), "等了P95秒": y.到达后_等了秒.quantile(.95),
+        return {"版本": v, "分法": by, "组": k, "单数": len(y), "没取的单": int((~y.取过).sum()), "取了但没有有效报价的单": int((y.取过 & ~ok).sum()), "旧样本覆盖": y.旧样本里有.mean(), "现在覆盖": ok.mean(), "覆盖（按美元）": y.金额[ok].sum() / y.金额.sum(), "成本bp·看得到": w("成本bp·看得到"), "成本bp·到达后": w("成本bp·到达后"), "半价差bp·到达后": w("半价差bp·到达后"), "报价年龄中位秒": y.看得到_已过秒.median(), "报价年龄P95秒": y.看得到_已过秒.quantile(.95), "到达后等了中位秒": y.到达后_等了秒.median(), "等了P95秒": y.到达后_等了秒.quantile(.95),
                 "单子占那分钟成交量P95": y.占那分钟成交量.quantile(.95), "最大占比": y.占那分钟成交量.max(), "超过5%的单": int((y.占那分钟成交量 > .05).sum()), "超过1%的单": int((y.占那分钟成交量 > .01).sum()), "单子比显示的对手量大": (y.股数.abs() > y["对手量·到达后"])[ok].mean() if ok.any() else np.nan, "单子占对手量中位": (y.股数.abs() / y["对手量·到达后"])[ok].median()}
     for v, y in D.groupby("版本", sort=False):
         rows.append(one(v, "全部", "全部", y))
@@ -145,7 +146,7 @@ def runs(D):
             x = L[(L.腿 == 0) & (L.状态 != 3)]
             rows.append({"版本": v, "情形": k, **line(T), **gap(v, T, mv), "滑点一年占净值": (T.滑点 / n0(T)).mean() * 252, "规费一年占净值": (T.规费 / n0(T)).mean() * 252, "日内单数": len(x), "只成交一部分的单": int((L.状态 == 1).sum()), "收盘作废的单": int((L.状态 == 3).sum()), "日内仓过夜的天数": int((T.收盘残留日内倍 > 0).sum()), "终态不明的天数": int((T.终态不明 > 0).sum()), "标签": "模型"})
     pd.DataFrame({f"{a}|{b}": T.r for (a, b), T in R.items()}).to_parquet(OUT / "s4_daily.parquet")
-    save(pd.DataFrame(extra), "s4_逐笔缺口")
+    save(pd.DataFrame(extra, columns=["版本", "日内单", "逐笔里没有或 200 笔还不够吃的"]), "s4_逐笔缺口")
     return save(pd.DataFrame(rows), "s4_撮合场景"), R
 
 

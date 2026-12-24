@@ -1,4 +1,4 @@
-"""一页结论、完整报告（md 和 pdf）、4 张图。数字全部现取自 results/。约 20 秒。"""
+"""报告共用的取数、4 张图、转 pdf。数字全部现取自 results/。"""
 import html
 import json
 import re
@@ -119,11 +119,3 @@ def pdf(name, text, css=""):
     f.write_text(f'<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>{html.escape(name)}</title><style>{CSS}\nimg{{max-width:100%}}tr{{break-inside:avoid}}{css}</style><body>{h}</body></html>', encoding="utf-8")
     subprocess.run(["node", str(ROOT / "strategy_validation/scripts/pdf.js"), str(f), str(HERE / f"{name}.pdf")], check=True)
     f.unlink()
-
-
-if __name__ == "__main__":
-    from text import full, one  # noqa
-    figs()
-    pdf("一页结论", one(), "body{font-size:9.7pt;line-height:1.5}h1{font-size:17pt;margin:0}h3{margin:9px 0 2px}ul{margin:0}li{margin:2px 0}")
-    pdf("复核报告", full(), "h2{break-before:auto;margin-top:30px}")
-    print(len(full()), "字")
