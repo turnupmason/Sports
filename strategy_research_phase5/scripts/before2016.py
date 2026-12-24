@@ -8,15 +8,15 @@ from options import series
 HD, ALL = ROOT / "cache/histdata", (2010, 2025)
 
 
-def load():
+def load(sym="NSXUSD"):
     """→ V1.Market 要的字典：天 × 390 分钟。交易日以纳指 100 有收盘价的为准。
     时间戳：网站说是不调夏令时的美东标准时间，拿每周开盘那一下的跳动一对，不是。2018 年以前就是纽约当地时间；2019 年起是伦敦时间减 5 小时（欧美夏令时错开的那几周差一小时）。"""
-    f = ROOT / "cache/histdata/nsx.pkl"
+    f = HD / f"{sym}.pkl"
     if f.exists():
         return pd.read_pickle(f)
     x = []
     for y in range(ALL[0], ALL[1] + 1):
-        z = zipfile.ZipFile(HD / f"NSXUSD_{y}.zip")
+        z = zipfile.ZipFile(HD / f"{sym}_{y}.zip")
         x.append(pd.read_csv(z.open(next(n for n in z.namelist() if n.endswith(".csv"))), sep=";", header=None, names=list("tohlcv")))
         t = pd.to_datetime(x[-1].t, format="%Y%m%d %H%M%S")
         x[-1]["t"] = t if y < 2019 else (t + pd.Timedelta(hours=5)).dt.tz_localize("Europe/London", ambiguous="NaT", nonexistent="NaT").dt.tz_convert("America/New_York").dt.tz_localize(None)
