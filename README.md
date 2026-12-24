@@ -16,7 +16,7 @@ MT5 自动交易，只该先跑模拟盘：
 
 同一个账户只能有一处在跑：Mac 上装好就要停掉云端那份，否则会下成两份。
 
-现在跑的是 B+：看 QQQ 信号，日内买卖 TQQQ，波段拿 QQQM，闲钱放 SGOV。三个阶段的研究报告在 `strategy_validation/`、`strategy_research_phase2/`、`strategy_research_phase3/`，最新结论先看 `strategy_research_phase3/Phase3_Executive_Summary_CN.md`。
+2026-12-28 起跑 A2＋月末国债（以前是 B+）：看 QQQ 信号，日内买卖 TQQQ，波段拿 QQQM，闲钱放 SGOV、月末几天放 IEF。最新结果看 `strategy_research_phase5/结果.md` 最后的总表和 `漏洞清单.md`，能不能照单成交看 `exec_review/一页结论.pdf`；三个阶段的研究报告在 `strategy_validation/`、`strategy_research_phase2/`、`strategy_research_phase3/`，最新结论先看 `strategy_research_phase3/Phase3_Executive_Summary_CN.md`。
 
 ## 成绩（扣点差、佣金、隔夜成本，夏普）
 

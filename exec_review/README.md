@@ -6,7 +6,7 @@
 |---|---|
 | 事先写死的场景和标准 | `config/登记.json`，指纹 `config/指纹.json` |
 | 每张表 | `results/*.csv`，合在 `可执行性_全部结果.xlsx` |
-| 逐日、逐单 | `逐日逐单明细.zip` |
+| 逐日、逐单 | `逐日逐单明细.zip`（不进仓库，`python3 scripts/pack.py` 重新出） |
 | 43 只 ETF 的逐日收益、费用、利率 | `export/43只ETF逐日.zip` |
 | 引擎改了什么 | `scripts/engine_x.diff`（对 `phase3_review/engine_fix.py`） |
 | 第二版记录程序（2026-12-23 已启用，2026-12-28 起记） | `forward/recorder.py`、`recorder.diff`、`enable.sh`、`disable.sh` |
