@@ -2,7 +2,7 @@
 from acct import *
 from acct import line as L_
 from first import cagr
-from keep2 import legs
+from keep2 import legs, split
 from second import five, taxed
 sys.path.insert(0, str(ROOT))
 import chart
@@ -28,8 +28,8 @@ if __name__ == "__main__":
     rows, year, keep = [], {}, {}
     for n, o in V.items():
         T, L = run(**kw, **o, log=True); keep[n] = T
-        b, f = T.nav.shift().fillna(MONEY), rf.reindex(T.index); x = legs(T, L).div(b, axis=0); x["波段"] += T.利息 / b
-        own = np.polyfit(q.reindex(T.index) - f, x.波段, 1)[1] if n in ("新组合 G", "G 放大 1.5 倍") else 0.0
+        b, f = T.nav.shift().fillna(MONEY), rf.reindex(T.index); x = legs(T, L); w = x.attrs["波段倍数"]; x = x.div(b, axis=0); x["波段"] += T.利息 / b
+        own = max(split(x.波段, w, q.reindex(T.index), f)[1], 0.0)
         r = T.r - x.日内.mean() * .35 - own * .74
         a, tax = L_(T), taxed(T, L)["税后 24%"]
         drag = 1 - np.log1p(tax) / np.log1p(a["年化"])

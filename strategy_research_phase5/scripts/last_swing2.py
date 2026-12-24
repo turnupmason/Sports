@@ -14,7 +14,7 @@ if __name__ == "__main__":
     base, rows, year = None, [], {}
     for n, w in W.items():
         T, L = run(bond="IEF", late=True, share=w, log=True); a = L_(T); b = T.nav.shift().fillna(MONEY); f = rf.reindex(T.index)
-        x = legs(T, L).div(b, axis=0); s = x.波段 + T.利息 / b; beta, own = np.polyfit(q.reindex(T.index) - f, s, 1)
+        x = legs(T, L); w = x.attrs["波段倍数"]; x = x.div(b, axis=0); s = x.波段 + T.利息 / b; beta, own = split(s, w, q.reindex(T.index), f)
         base = T.r if base is None else base
         m, lo, hi, p = boot(T.r - base, q=.95) if n != "现在的四条" else (0, 0, 0, 1)
         rows.append({"": n, "每年": a["年化"], "税后": taxed(T, L)["税后 24%"], "盘中最深跌": a["盘中回撤"], "夏普": a["夏普"], "比现在多": m, "95%低": lo, "95%高": hi, "日内赚": x.日内.mean() * 252, "波段赚": s.mean() * 252, "波段贝塔": beta, "波段自己多赚": own * 252, "维持保证金最高": a["维持保证金最高"], "2018": a["2018"], "2022": a["2022"]})
