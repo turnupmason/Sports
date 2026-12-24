@@ -9,7 +9,7 @@
 | 逐日、逐单 | `逐日逐单明细.zip` |
 | 43 只 ETF 的逐日收益、费用、利率 | `export/43只ETF逐日.zip` |
 | 引擎改了什么 | `scripts/engine_x.diff`（对 `phase3_review/engine_fix.py`） |
-| 第二版记录程序（还没启用） | `forward/recorder.py`、`recorder.diff`、`enable.sh`、`disable.sh` |
+| 第二版记录程序（2026-12-23 已启用，2026-12-28 起记） | `forward/recorder.py`、`recorder.diff`、`enable.sh`、`disable.sh` |
 | 测试 | `tests/`，逐条结果 `results/测试结果.csv` |
 | 每个文件的指纹 | `输入输出清单.csv`，依赖版本 `config/环境.json` |
 

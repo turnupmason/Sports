@@ -13,6 +13,11 @@ import ev  # noqa
 
 DESK = ev.Desk()
 R.pd_time = lambda x: R.S.pd.Timestamp(x, tz="America/New_York").to_pydatetime()
+if "IEF" in R.SYM:  # 第二版多一只国债，行情从第五阶段的引擎拿
+    sys.path.insert(0, str(R.ROOT / "strategy_research_phase5/scripts"))
+    import acct  # noqa
+    o_, c_, _, cl_, dv_, _ = (x[0] for x in acct.E.block(("IEF",)))
+    DESK.D["IEF"] = {"o": o_, "c": c_, "close": cl_, "div": dv_}
 BP, A, Z = 1.5, "2024-01-02", "2026-12-22"
 
 
@@ -122,7 +127,7 @@ def test_whole_days_with_a_crash_match_engine(tmp_path, monkeypatch):
     fake_day(monkeypatch, tmp_path, "2026-12-15", "09:24")
     fake_day(monkeypatch, tmp_path, "2026-12-16", "09:24", crash="13:07")
     rows = fake_day(monkeypatch, tmp_path, "2026-12-16", "13:08")
-    assert len(rows) == 4 * 74
+    assert len(rows) == len(R.RULES) * 74
     j = R.S.judge("2026-12-16", rows, [], "空", "空", versions=tuple(R.RULES), money=dict.fromkeys(R.RULES, 1e4))
     assert j["当场判断完整"] and j["各版本可配对"] and not j["故障或缺数据"], j["原因"]
     for v, kw in {"B": {}, "C": {"thr": .4}, "D": {"thr": .4, "trade": "QQQ"}}.items():

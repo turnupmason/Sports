@@ -176,6 +176,10 @@ def test_enable_disable_rollback(tmp_path):
     for f in ("recorder.py", "enable.sh", "disable.sh"):
         shutil.copy(HERE / "forward" / f, tmp_path / "exec_review/forward")
     shutil.copytree(ROOT / "forward_live", tmp_path / "forward_live", ignore=shutil.ignore_patterns("__pycache__"))
+    if (v1 := tmp_path / "forward_live/v1/recorder.py").exists():  # 现场已经启用，副本先退回第一版再试
+        shutil.move(v1, tmp_path / "forward_live/recorder.py")
+        v1.parent.rmdir()
+    shutil.rmtree(tmp_path / "forward_live/records", ignore_errors=True)
     shutil.copy(ROOT / "daybot.py", tmp_path)
     L, bot = tmp_path / "forward_live/recorder.py", tmp_path / "daybot.py"
     a, b = sha(L), sha(bot)
