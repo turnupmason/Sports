@@ -1,0 +1,14 @@
+﻿规则,离线测试条数,离线测试,真实模拟盘上测过,现在启用,标签
+clock_skew_seconds,3,全过,没有,没启用（confirmed=false，要你本人确认）,离线测试，不是实测
+bars_behind_minutes,3,全过,没有,没启用（confirmed=false，要你本人确认）,离线测试，不是实测
+bars_missing_minutes,3,全过,没有,没启用（confirmed=false，要你本人确认）,离线测试，不是实测
+daily_bars_missing_days,3,全过,没有,没启用（confirmed=false，要你本人确认）,离线测试，不是实测
+quote_age_seconds,3,全过,没有,没启用（confirmed=false，要你本人确认）,离线测试，不是实测
+asset_status,3,全过,没有,没启用（confirmed=false，要你本人确认）,离线测试，不是实测
+max_order_equity,3,全过,没有,没启用（confirmed=false，要你本人确认）,离线测试，不是实测
+max_orders_per_day,3,全过,没有,没启用（confirmed=false，要你本人确认）,离线测试，不是实测
+max_exposure,3,全过,没有,没启用（confirmed=false，要你本人确认）,离线测试，不是实测
+margin_use,3,全过,没有,没启用（confirmed=false，要你本人确认）,离线测试，不是实测
+buying_power,3,全过,没有,没启用（confirmed=false，要你本人确认）,离线测试，不是实测
+day_loss,3,全过,没有,没启用（confirmed=false，要你本人确认）,离线测试，不是实测
+day_gain,3,全过,没有,没启用（confirmed=false，要你本人确认）,离线测试，不是实测
