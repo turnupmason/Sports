@@ -12,15 +12,15 @@ sys.path.insert(0, str(ROOT / "exec_review/scripts"))
 from base import BP, E, END, FULL, MONEY, M, days, half, rf  # noqa
 
 RES = Path(__file__).resolve().parents[1] / "results"
-OUT = ["nav", "最低", "最高", "利息", "分红", "滑点", "规费", "成交额", "最大等效倍", "最低现金", "钱不够砍掉的单", "过夜的日内仓", "有反向基金的分钟", "国债市值"]
+OUT = ["nav", "最低", "最高", "利息", "分红", "滑点", "规费", "成交额", "最大等效倍", "最低现金", "钱不够砍掉的单", "过夜的日内仓", "有反向基金的分钟", "国债市值", "当天跌幅", "开仓保证金最高", "维持保证金最高"]
 
 
 @nb.njit(cache=True, nogil=True)
-def walk(money, act, inv, bond, way, at, size, nxt, w, f, O, C, V, CL, DV, RT, gap, ix, bp, fee, loan, thr, swing, cap, vcap, marg, ts, band, cash_only, nlog):
+def walk(money, act, inv, bond, way, at, size, nxt, w, f, O, C, V, CL, DV, RT, gap, ix, bp, fee, loan, thr, swing, cap, vcap, marg, ts, band, cash_only, nlog, topup):
     """ix：五个格子各是哪只。inv[天]：这天做空改买反向基金。bond[天]：这天收盘后短债换成国债。ts：波段那只是几倍。
-    cap：等效倍数上限；vcap：占用额度上限，日内每块算 marg 块。cash_only：钱不够就少买，绝不透支。"""
+    cap：等效倍数上限；vcap：占用额度上限，日内每块算 marg 块。cash_only：钱不够就少买，绝不透支。topup：月末国债借钱补满 1 倍。"""
     n, K = len(act), len(at)
-    out, log, L = np.zeros((n, 14)), np.zeros((nlog, 7)), 0
+    out, log, L = np.zeros((n, 17)), np.zeros((nlog, 7)), 0
     q, d, m0, cash, nav = np.zeros(5), np.zeros(5), np.full(5, -1), money, money
     for i in range(n):
         r, full, k, share, prot = out[i], np.zeros(2), 0, -1.0, False
@@ -35,7 +35,7 @@ def walk(money, act, inv, bond, way, at, size, nxt, w, f, O, C, V, CL, DV, RT, g
             for a in range(2):
                 if q[a] != 0:
                     d[a], m0[a], prot = -q[a], -1, True
-        lo, hi, low = 1e18, 0.0, cash
+        lo, hi, low, top = 1e18, 0.0, cash, nav
         short = 1 if inv[i] else 0  # 0：做空的格子是 TQQQ，股数为负；1：是 SQQQ，股数为正
         for m in range(390):
             c3 = 2 if m == 389 else (1 if m == 381 else 0)
@@ -74,6 +74,12 @@ def walk(money, act, inv, bond, way, at, size, nxt, w, f, O, C, V, CL, DV, RT, g
                 lo, hi = min(lo, v), max(hi, v)
                 r[8] = max(r[8], ((q[0] * P[0] + abs(q[1]) * P[1]) * 3 + q[2] * P[2] * ts) / v)
                 r[12] += q[1] > 0
+                top = max(top, v)
+                r[14] = max(r[14], 1 - v / top)
+                calm = (q[2] * P[2]) * (.5 if ts == 1 else .75) + (q[3] * P[3] + q[4] * P[4]) * .5
+                keep = (q[2] * P[2]) * (.3 if ts == 1 else .75) + (q[3] * P[3] + q[4] * P[4]) * .3
+                hot = q[0] * P[0] * .75 + (q[1] * P[1] * .75 if q[1] > 0 else -q[1] * P[1])
+                r[15], r[16] = max(r[15], (calm + hot) / v), max(r[16], (keep + hot) / v)
             prot = prot and (q[0] != 0 or q[1] != 0)
             if not act[i]:
                 continue
@@ -123,7 +129,7 @@ def walk(money, act, inv, bond, way, at, size, nxt, w, f, O, C, V, CL, DV, RT, g
                     want = h
                 y = want * P[2]
                 need = f * marg * min(nxt[i], max(cap - y * ts / Ev, 0.0)) / 3
-                sp = max(min(.98 - y / v, vcap - y / v - need), 0.0)
+                sp = max(min(1.0 if topup and bond[i] else .98 - y / v, vcap - y / v - need), 0.0)
                 b, c = (4, 3) if bond[i] else (3, 4)
                 hB = q[b] + d[b]
                 tB = np.floor(v * sp / P[b])
@@ -162,24 +168,25 @@ def window(sym_days=days, last=5):
 NAMES = ("TQQQ", "SQQQ", "QQQM", "SGOV", "IEF", "TLT", "QQQ")
 
 
-def run(f=1.0, thr=.4, inv=False, bond=None, roth=False, bp=None, start=FULL, end=END, money=MONEY, log=False):
-    """inv：做空改买 SQQQ（True 天天，或每天一个真假）。bond：None 或 "IEF"、"TLT"。roth：不借钱、不做空、波段用 TQQQ。"""
+def run(f=1.0, thr=.4, inv=False, bond=None, roth=False, s=1.0, topup=False, loan=None, bp=None, start=FULL, end=END, money=MONEY, log=False):
+    """inv：做空改买 SQQQ（True 天天，或每天一个真假）。bond：None 或 "IEF"、"TLT"。roth：不借钱、不做空、波段用 TQQQ。s：日内风险、波段、总上限一起放大几倍，保证金额度不跟着放。topup：月末国债借钱补到 1 倍。"""
     k = np.asarray((days >= start) & (days <= end))
     j = {s: a for a, s in enumerate(NAMES)}
-    s = M.signals("QQQ")
-    W = M.way(s["base"])[k]
-    W[s["stale"][k][:, np.arange(len(M.DEC))]] = np.nan
-    sw = np.where(s["stale380"], np.nan, s["rules"].mean(1))[k]
+    g = M.signals("QQQ")
+    W = M.way(g["base"])[k]
+    W[g["stale"][k][:, np.arange(len(M.DEC))]] = np.nan
+    sw = np.where(g["stale380"], np.nan, g["rules"].mean(1))[k]
     O, C, V, CL, DV, RT = (x[:, k] for x in E.block(NAMES))
     gap = np.r_[0, np.diff(days[k].values).astype("timedelta64[D]").astype(float)]
     iv = np.broadcast_to(inv or roth, len(days))[k].astype(np.bool_)
     bd = window()[k] if bond else np.zeros(k.sum(), np.bool_)
     cc = M.CFG["costs"]
     ix = np.array([j["TQQQ"], j["SQQQ"], j["TQQQ" if roth else "QQQM"], j["SGOV"], j[bond or "IEF"]])
-    o, lg = walk(money, ~half[k], iv, bd, W, M.DEC, s["size"][k], s["nxt"][k], sw, float(f), O, C, V, CL, DV, RT, gap, ix, E.costs(bp or BP, NAMES), float(cc["sell_fee"]), float(cc["loan_rate"]),
-                 float(thr), 1.5, 1.9, 1.0 if roth else 1.9, 1.0 if roth else 2.0, 3.0 if roth else 1.0, .1, bool(roth), 400_000 if log else 1)
+    o, lg = walk(money, ~half[k], iv, bd, W, M.DEC, g["size"][k] * s, g["nxt"][k] * s, sw, float(f), O, C, V, CL, DV, RT, gap, ix, E.costs(bp or BP, NAMES), float(cc["sell_fee"]), float(loan or cc["loan_rate"]),
+                 float(thr), 1.5 * s, 1.9 * s, 1.0 if roth else 1.9, 1.0 if roth else 2.0, 3.0 if roth else 1.0, .1, bool(roth), 400_000 if log else 1, bool(topup))
     T = pd.DataFrame(o, days[k], OUT)
     T["r"] = T.nav / T.nav.shift().fillna(money) - 1
+    T.attrs["money"] = money
     if not log:
         return T
     lg = pd.DataFrame(lg, columns=["天", "分钟", "格子", "品种", "股数", "价", "成本"])
@@ -190,4 +197,4 @@ def line(T, r=None):
     r = T.r if r is None else r
     e, y = (1 + r).cumprod(), lambda a: (1 + r[str(a)]).prod() - 1
     x = r - rf.reindex(r.index)
-    return {"年化": e.iloc[-1] ** (252 / len(r)) - 1, "波动": r.std() * 252 ** .5, "夏普": x.mean() / x.std() * 252 ** .5, "盘中回撤": (1 - T.最低 / T.最高.cummax()).max(), "最差一天": r.min(), "2018": y(2018), "2022": y(2022), "最大等效倍": T.最大等效倍.max(), "最低现金占比": (T.最低现金 / T.nav).min(), "成本年": ((T.滑点 + T.规费) / T.nav.shift().fillna(MONEY)).mean() * 252, "过夜的日内仓": (T.过夜的日内仓 > 0).sum(), "砍单": T.钱不够砍掉的单.sum()}
+    return {"年化": e.iloc[-1] ** (252 / len(r)) - 1, "波动": r.std() * 252 ** .5, "夏普": x.mean() / x.std() * 252 ** .5, "盘中回撤": (1 - T.最低 / T.最高.cummax()).max(), "最差一天": r.min(), "2018": y(2018), "2022": y(2022), "最大等效倍": T.最大等效倍.max(), "开仓保证金最高": T.开仓保证金最高.max(), "维持保证金最高": T.维持保证金最高.max(), "最低现金占比": (T.最低现金 / T.nav).min(), "成本年": ((T.滑点 + T.规费) / T.nav.shift().fillna(MONEY)).mean() * 252, "过夜的日内仓": (T.过夜的日内仓 > 0).sum(), "砍单": T.钱不够砍掉的单.sum()}

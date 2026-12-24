@@ -1,4 +1,4 @@
-"""甲、乙、丙按预注册判分。python3 judge.py → results/甲.csv、乙.csv、丙.csv、判分.csv"""
+"""甲、乙、丙按预注册判分。python3 first.py → results/甲.csv、乙.csv、丙.csv、判分.csv"""
 from acct import *
 from acct import line as L_
 sys.path.insert(0, str(ROOT / "exec_review/scripts"))
