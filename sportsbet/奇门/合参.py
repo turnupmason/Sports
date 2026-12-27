@@ -1,4 +1,4 @@
-"""见 协议.md 第九轮。python3 合参.py 奇门|兵法|六壬|梅花|小六壬|全合"""
+"""见 协议.md 第九轮。python3 合参.py 奇门|兵法|六壬|梅花|小六壬|太乙|六爻|全合"""
 import sys; from pathlib import Path
 类 = sys.argv[1]; 只试 = len(sys.argv) > 2; _z = Path(__file__).resolve().parent / "补全.py"; __file__ = str(_z); _s = _z.read_text().split("\nif __name__ ==")[0]; 旧 = "; W5 = np.array([宫行[p] for p in 环]); K ="; assert 旧 in _s
 exec(_s.replace(旧, "; P = 坐命(r)" + 旧)); 夹 = _z.parent
@@ -95,12 +95,13 @@ _农 = pd.read_csv(夹 / "农历.csv", parse_dates=["d"]).set_index("d"); assert
 def 小六壬(k):
     dt, 局, 阳, 柱, 日, 月, 将, 年 = 时(k); v = _农.loc[(dt + pd.Timedelta(hours=1)).normalize()].to_numpy(); 起 = (v[:, 0] - 1 + v[:, 1] - 1 + 柱 % 12) % 6; 吉 = np.array([1, -1, 1, -1, 1, -1]); 五 = np.array([1, 2, 3, 4, 0, 2])   # 大安木 留连土 速喜火 赤口金 小吉水 空亡土
     for n, (a, b) in (("球星号码", (现[0][0][:, 1], 现[0][1][:, 1])), ("近十场得分", 十场)):
-        A, B = (起 + a) % 6, (起 + b) % 6; yield n, np.column_stack([_单(A, 6) - _单(B, 6), 吉[A] - 吉[B], 势(五[A], 五[B]), 令五(五[A], 支行[月]) - 令五(五[B], 支行[月]), _单(起, 6), 势(五[A], 五[起]) - 势(五[B], 五[起])]) * 1.
-奇门取 = 取; 名集 = {"奇门": ["坐向宫", "球星年干宫"], "兵法": ["坐向", "全国方位"], "六壬": ["全课", "球星年命", "合看"], "梅花": ["坐向", "球星号码", "近十场得分"], "小六壬": ["球星号码", "近十场得分"], "全合": ["全合"]}; 名 = 名集[类]
+        A, B = (起 + a - 1) % 6, (起 + b - 1) % 6; yield n, np.column_stack([_单(A, 6) - _单(B, 6), 吉[A] - 吉[B], 势(五[A], 五[B]), 令五(五[A], 支行[月]) - 令五(五[B], 支行[月]), _单(起, 6), 势(五[A], 五[起]) - 势(五[B], 五[起])]) * 1.
+exec((夹 / "太乙六爻.py").read_text())
+奇门取 = 取; 名集 = {"太乙": ["时计"], "六爻": ["坐向", "球星号码", "近十场得分", "年月日时"], "奇门": ["坐向宫", "球星年干宫"], "兵法": ["坐向", "全国方位"], "六壬": ["全课", "球星年命", "合看"], "梅花": ["坐向", "球星号码", "近十场得分"], "小六壬": ["球星号码", "近十场得分"], "全合": ["全合"]}; 名 = 名集[类]
 def 奇门(k):
     global 名; 旧名, 名 = 名, 名集["奇门"]; 出 = list(奇门取(k)); 名 = 旧名; yield from 出
 def 取(k):
-    global 现; 现 = 局面(k); 法 = {"奇门": 奇门, "兵法": 兵法, "六壬": 六壬, "梅花": 梅花, "小六壬": 小六壬}
+    global 现; 现 = 局面(k); 法 = {"奇门": 奇门, "兵法": 兵法, "六壬": 六壬, "梅花": 梅花, "小六壬": 小六壬, "太乙": 太乙, "六爻": 六爻}
     if 类 == "全合": yield "全合", np.hstack([v for f in (奇门, 兵法, 六壬, 梅花, 小六壬) for n, v in f(k) if not (f is 六壬 and n != "合看")]).astype(np.float32)
     else: yield from ((n, v.astype(np.float32)) for n, v in 法[类](k))
 现 = 局面(0)
@@ -108,7 +109,12 @@ def 假(k): return 全程(k)[:2]
 if __name__ == "__main__":
     import time; T = time.time(); 项 = [(n, v.shape[1], int((v.std(0) == 0).sum()), bool(np.isfinite(v).all())) for n, v in 取(0)]; print("【" + 类 + "】取法、项数、恒定项、无缺值", 项, "找不到球星的比例", [round(v, 4) for v in 缺星])
     if 只试: sys.exit(print("试跑", round(time.time() - T, 1)))
-    d, c, best, q, w = 全程(0, True); print(f"选中 {best[1][0]}，收缩 {best[1][2]}；挑选段 {best[0]:+.4f}；考试段误差变化 {d:+.4f}，相关 {c:+.4f}"); L = -g.home_point.to_numpy(float); e = p0 + q - L
+    项一 = next(取(0))[1]; d, c, best, q, w = 全程(0, True); print(f"选中 {best[1][0]}，收缩 {best[1][2]}；挑选段 {best[0]:+.4f}；考试段误差变化 {d:+.4f}，相关 {c:+.4f}"); L = -g.home_point.to_numpy(float); e = p0 + q - L
     for 段, m in (("2021–2026", te), ("2027", 新)): j = m & np.isfinite(L) & (y != L) & (q != 0); 大 = j & (abs(q) >= np.quantile(abs(q[j]), .8)); print(f"  {段}：判对胜负 信息 {ci((p0 * y > 0)[m])}，加上 {ci(((p0 + q) * y > 0)[m])}；对让分 只听它 {ci((q * (y - L) > 0)[j])}，最有把握两成 {ci((q * (y - L) > 0)[大])}")
+    if 类 == "太乙":
+        for n, i in (("书上利主利客", 0), ("主算客算比多少", 1)):
+            s = 项一[:, i]
+            for 段, m in (("2012–2020", tr), ("2021–2026", te), ("2027", 新)): j = m & (s != 0) & (y != 0); l = j & np.isfinite(L) & (y != L); print(f"  固定断法 {n} {段}：判对胜负 {ci((s * y > 0)[j])}；扣掉强弱后方向对 {ci((s * res > 0)[j])}" + (f"；对让分 {ci((s * (y - L) > 0)[l])}" if l.any() else ""))
+            假分 = [np.mean((v * res > 0)[(tr | te) & (v != 0)]) for v in (next(太乙(int(q)))[1][:, i] for q in np.random.default_rng(22).integers(30, 3000, 200))]; m = (tr | te) & (s != 0); 真分 = np.mean((s * res > 0)[m]); print(f"    全段扣掉强弱 {真分:.2%}，好过 {np.mean(真分 > np.array(假分)):.1%} 的错日子盘")
     with ProcessPoolExecutor(4) as ex: z = np.array(list(ex.map(假, np.random.default_rng(21).integers(30, 3000, 100))))
     print(f"  100 个假的误差变化中位 {np.median(z[:, 0]):+.4f}；真的好过 {np.mean(d < z[:, 0]):.0%}（误差）、{np.mean(c > z[:, 1]):.0%}（相关），用时 {time.time() - T:.0f} 秒")
