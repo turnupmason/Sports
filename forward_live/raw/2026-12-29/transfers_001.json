@@ -1,0 +1,16 @@
+{
+ "account_id": "paper-a25707f15d50",
+ "fetched_at": "2026-12-29T16:21:55-05:00",
+ "endpoint": "/v2/account/activities",
+ "http_status": 200,
+ "params": {
+  "activity_types": "CSD,CSW",
+  "date": "2026-12-29",
+  "direction": "asc",
+  "page_size": 100
+ },
+ "page": 1,
+ "page_size": 100,
+ "body_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+ "body": []
+}
