@@ -1,0 +1,50 @@
+{
+ "account_id": "paper-a25707f15d50",
+ "fetched_at": "2026-12-30T09:25:03-05:00",
+ "endpoint": "/v2/positions",
+ "http_status": 200,
+ "params": {},
+ "body_sha256": "1ca18e9cf69939ddaa7492ebe312ac6e95395191fa32a0a5436f15e3ea7668ee",
+ "body": [
+  {
+   "asset_id": "8846a9ea-d0b7-41c7-893e-1139b218e837",
+   "symbol": "IEF",
+   "exchange": "NASDAQ",
+   "asset_class": "us_equity",
+   "asset_marginable": true,
+   "qty": "28",
+   "qty_available": "28",
+   "avg_entry_price": "90.71",
+   "side": "long",
+   "market_value": "2532.6",
+   "cost_basis": "2539.88",
+   "unrealized_pl": "-7.28",
+   "unrealized_plpc": "-0.00287",
+   "unrealized_intraday_pl": "-1.68",
+   "unrealized_intraday_plpc": "-0.00066",
+   "current_price": "90.45",
+   "lastday_price": "90.51",
+   "change_today": "-0.00066"
+  },
+  {
+   "asset_id": "77babba1-6dc1-4b72-bb15-af3294a58b05",
+   "symbol": "QQQM",
+   "exchange": "NASDAQ",
+   "asset_class": "us_equity",
+   "asset_marginable": true,
+   "qty": "26",
+   "qty_available": "26",
+   "avg_entry_price": "278.963846",
+   "side": "long",
+   "market_value": "7254.52",
+   "cost_basis": "7253.059996",
+   "unrealized_pl": "1.460004",
+   "unrealized_plpc": "0.0002",
+   "unrealized_intraday_pl": "30.94",
+   "unrealized_intraday_plpc": "0.00428",
+   "current_price": "279.02",
+   "lastday_price": "277.83",
+   "change_today": "0.00428"
+  }
+ ]
+}

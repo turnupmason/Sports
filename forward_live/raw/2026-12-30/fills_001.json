@@ -1,0 +1,100 @@
+{
+ "account_id": "paper-a25707f15d50",
+ "fetched_at": "2026-12-30T16:22:31-05:00",
+ "endpoint": "/v2/account/activities/FILL",
+ "http_status": 200,
+ "params": {
+  "date": "2026-12-30",
+  "direction": "asc",
+  "page_size": 100
+ },
+ "page": 1,
+ "page_size": 100,
+ "body_sha256": "e77f5a2a7cb5974f661ef342bfa1f5dca7fcf1d1773a3e51d7cb31304a2618f2",
+ "body": [
+  {
+   "id": "20261230140007184::9d46e290-a3a3-4caa-b24c-34ba4a98480d",
+   "activity_type": "FILL",
+   "transaction_time": "2026-12-30T19:00:07.184046Z",
+   "type": "fill",
+   "price": "51.46",
+   "qty": "33",
+   "side": "sell_short",
+   "symbol": "TQQQ",
+   "leaves_qty": "0",
+   "order_id": "a4c501c5-8df0-46c5-b684-36bd7e3787e6",
+   "cum_qty": "33",
+   "order_status": "filled"
+  },
+  {
+   "id": "20261230141005324::c70b8ff6-6028-4a2d-8904-f5949a7a34df",
+   "activity_type": "FILL",
+   "transaction_time": "2026-12-30T19:10:05.324118Z",
+   "type": "fill",
+   "price": "51.39",
+   "qty": "34",
+   "side": "sell_short",
+   "symbol": "TQQQ",
+   "leaves_qty": "0",
+   "order_id": "12613f75-1f29-4d10-893e-a06b6230bdd8",
+   "cum_qty": "34",
+   "order_status": "filled"
+  },
+  {
+   "id": "20261230153505046::235eb5cd-94fa-40e0-86bd-1d462cb0e5bc",
+   "activity_type": "FILL",
+   "transaction_time": "2026-12-30T20:35:05.046579Z",
+   "type": "fill",
+   "price": "51.7",
+   "qty": "34",
+   "side": "buy",
+   "symbol": "TQQQ",
+   "leaves_qty": "0",
+   "order_id": "db834377-8985-4b64-b511-38c09fa3c7c3",
+   "cum_qty": "34",
+   "order_status": "filled"
+  },
+  {
+   "id": "20261230155010134::240e8584-dbce-417c-9e7a-bcf4be648a7e",
+   "activity_type": "FILL",
+   "transaction_time": "2026-12-30T20:50:10.13498Z",
+   "type": "partial_fill",
+   "price": "51.81",
+   "qty": "28",
+   "side": "buy",
+   "symbol": "TQQQ",
+   "leaves_qty": "5",
+   "order_id": "bd8138ca-a609-4b4d-9bef-09819e39fb04",
+   "cum_qty": "28",
+   "order_status": "partially_filled"
+  },
+  {
+   "id": "20261230155012731::acb714c8-decb-471d-b0c7-7006042c123c",
+   "activity_type": "FILL",
+   "transaction_time": "2026-12-30T20:50:12.731747Z",
+   "type": "partial_fill",
+   "price": "51.79",
+   "qty": "1",
+   "side": "buy",
+   "symbol": "TQQQ",
+   "leaves_qty": "4",
+   "order_id": "bd8138ca-a609-4b4d-9bef-09819e39fb04",
+   "cum_qty": "29",
+   "order_status": "partially_filled"
+  },
+  {
+   "id": "20261230155014183::88d9b519-8b18-44d7-b79b-a393bfe7c164",
+   "activity_type": "FILL",
+   "transaction_time": "2026-12-30T20:50:14.183891Z",
+   "type": "fill",
+   "price": "51.79",
+   "qty": "4",
+   "side": "buy",
+   "symbol": "TQQQ",
+   "leaves_qty": "0",
+   "order_id": "bd8138ca-a609-4b4d-9bef-09819e39fb04",
+   "cum_qty": "33",
+   "order_status": "filled"
+  }
+ ]
+}
