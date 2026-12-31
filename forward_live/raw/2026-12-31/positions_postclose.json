@@ -1,0 +1,30 @@
+{
+ "account_id": "paper-a25707f15d50",
+ "fetched_at": "2026-12-31T16:21:17-05:00",
+ "endpoint": "/v2/positions",
+ "http_status": 200,
+ "params": {},
+ "body_sha256": "05a91155a2bfe2355ac7dc3b42c493ab5fafd6a00287bf4eb140ddecc20c622b",
+ "body": [
+  {
+   "asset_id": "77babba1-6dc1-4b72-bb15-af3294a58b05",
+   "symbol": "QQQM",
+   "exchange": "NASDAQ",
+   "asset_class": "us_equity",
+   "asset_marginable": true,
+   "qty": "40",
+   "qty_available": "40",
+   "avg_entry_price": "276.821001",
+   "side": "long",
+   "market_value": "10904",
+   "cost_basis": "11072.84004",
+   "unrealized_pl": "-168.84004",
+   "unrealized_plpc": "-0.01525",
+   "unrealized_intraday_pl": "-126",
+   "unrealized_intraday_plpc": "-0.01142",
+   "current_price": "272.6",
+   "lastday_price": "275.75",
+   "change_today": "-0.01142"
+  }
+ ]
+}
